@@ -2,16 +2,7 @@
 
 Deferred work, roughly in priority order. Nothing here is broken — it's not built yet.
 
-## Distribution
-
-libtorrent and OpenSSL are linked statically, and `scripts/make-release.sh` signs with team
-`Y5B2XRS72W` only. Still to do:
-
-- **Before the first public release** (steps in `RELEASE.md`): the Developer ID certificate and the
-  notarization login on this Mac, the key that signs updates, and the public repository
-  `khulegu/swifttorrent`. Until the key is in `Info.plist`, the updater is built in but hidden.
-- **Another icon.** "qb" is close to qBittorrent's own logo.
-- **`make-release.sh`** hasn't run since Sparkle was added: it needs the certificate.
+The first public release has its own list, in [CLAUDE.md](CLAUDE.md).
 
 ## Differences from qBittorrent 5.2
 
