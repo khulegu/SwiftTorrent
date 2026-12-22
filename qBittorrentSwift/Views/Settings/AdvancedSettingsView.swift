@@ -84,34 +84,27 @@ private struct CookiesSheet: View {
     private struct Row: Identifiable { var cookie: HTTPCookie; var id: String }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Cookies").font(.title3.weight(.semibold))
-            Text("Sent when torrent files and feeds are downloaded from sites that need them.").foregroundStyle(.secondary)
-            Table(cookies.map { Row(cookie: $0, id: Self.id($0)) }, selection: $selection) {
-                TableColumn("Site") { Text($0.cookie.domain) }
-                TableColumn("Name") { Text($0.cookie.name) }
-                TableColumn("Value") { Text($0.cookie.value).lineLimit(1) }
-                TableColumn("Ends") { Text($0.cookie.expiresDate.map { Format.date($0) } ?? "") }
-            }
+        DialogFrame("Cookies", note: "Sent when torrent files and feeds are downloaded from sites that need them.", width: 460) {
+            List(cookies.map { Row(cookie: $0, id: Self.id($0)) }, selection: $selection) { CookieRow(cookie: $0.cookie) }
+                .dialogList()
+                .frame(height: 210)
+                .overlay { if cookies.isEmpty { Text("No cookies yet").foregroundStyle(.secondary) } }
             HStack {
-                TextField("Site", text: $domain, prompt: Text("example.com"))
-                TextField("Name", text: $name)
-                TextField("Value", text: $value)
+                TextField("Site", text: $domain, prompt: Text("Site"))
+                TextField("Name", text: $name, prompt: Text("Name"))
+                TextField("Value", text: $value, prompt: Text("Value"))
                 Button("Add", action: add).disabled(domain.isEmpty || name.isEmpty)
             }
-            .textFieldStyle(.roundedBorder)
-            HStack {
-                Button("Remove") {
-                    cookies.filter { selection.contains(Self.id($0)) }.forEach(HTTPCookieStorage.shared.deleteCookie)
-                    load()
-                }
-                .disabled(selection.isEmpty)
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            .labelsHidden()
+        } extra: {
+            Button("Remove") {
+                cookies.filter { selection.contains(Self.id($0)) }.forEach(HTTPCookieStorage.shared.deleteCookie)
+                load()
             }
+            .disabled(selection.isEmpty)
+        } buttons: {
+            CloseButton { dismiss() }
         }
-        .padding(20)
-        .frame(width: 620, height: 420)
         .onAppear(perform: load)
     }
 
@@ -127,7 +120,27 @@ private struct CookiesSheet: View {
     }
 }
 
+/// The value is a kind of password, so it only shows under the pointer.
+private struct CookieRow: View {
+    let cookie: HTTPCookie
+    @State private var isUnderPointer = false
+
+    var body: some View {
+        HStack {
+            TwoLines(name: cookie.domain, detail: "\(cookie.name), \(cookie.expiresDate.map { "until \(Format.date($0))" } ?? "until you quit")")
+            Spacer(minLength: 12)
+            Text(isUnderPointer ? cookie.value : "••••••••").font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).frame(maxWidth: 170, alignment: .trailing)
+        }
+        .contentShape(.rect)
+        .onHover { isUnderPointer = $0 }
+    }
+}
+
 #Preview {
     AdvancedSettingsView()
         .frame(width: 700, height: 560)
 }
+
+#if DEBUG
+#Preview("Cookies") { CookiesSheet() }
+#endif

@@ -69,26 +69,25 @@ struct NewPasswordRow: View {
             }
         }
         .sheet(isPresented: $isAsking) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(title).font(.headline)
-                SecureField("New password", text: $first)
-                SecureField("Again", text: $second)
-                Text(problem ?? " ").font(.callout).foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel", role: .cancel) { isAsking = false }.keyboardShortcut(.cancelAction)
-                    Button("Save") { hash = PasswordHash.make(first); isAsking = false }.keyboardShortcut(.defaultAction).disabled(problem != nil)
+            DialogFrame("Set a password", width: 340) {
+                Form {
+                    SecureField("New password", text: $first, prompt: Text("6 characters or more"))
+                    SecureField("Again", text: $second, prompt: Text(""))
                 }
+                .formStyle(.columns)
+            } extra: {
+                if let hint { Text(hint).font(.callout).foregroundStyle(.secondary) }
+            } buttons: {
+                CancelButton { isAsking = false }
+                Button("Save") { hash = PasswordHash.make(first); isAsking = false }.keyboardShortcut(.defaultAction).disabled(first.count < 6 || first != second)
             }
-            .textFieldStyle(.roundedBorder)
-            .padding(20)
-            .frame(width: 320)
         }
     }
 
-    private var problem: String? {
-        if first.count < 6 { return "Use 6 characters or more." }
-        return first == second ? nil : "The two aren\u{2019}t the same yet."
+    /// Only once the second one is being typed.
+    private var hint: String? {
+        if second.isEmpty { return nil }
+        return first.count < 6 ? "Too short" : first == second ? nil : "Not the same yet"
     }
 }
 

@@ -10,9 +10,8 @@ struct AddRequest: Identifiable {
     var magnet: String = "" // used when filePath is nil
 }
 
-/// qBittorrent-style Add dialog, rendered the macOS way: a grouped `Form` of options and a
-/// torrent-info section on the left, the torrent's file list on the right. Honors what
-/// libtorrent supports — file priorities, save path, category, tags, and the add flags.
+/// The Add dialog: the files on the left, every choice on the right. Honors what libtorrent
+/// supports: file priorities, save path, category, tags, and the add flags.
 struct AddTorrentSheet: View {
     @Environment(AppModel.self) private var model
 
@@ -50,6 +49,7 @@ struct AddTorrentSheet: View {
     @State private var contentLayout: TorrentContentLayout
     @State private var fileFilter = ""
     @State private var deselected: Set<AddFile.ID> = []
+    @State private var showsInfo = false
 
     init(request: AddRequest,
          remote: RemoteEngine? = nil,
@@ -75,26 +75,30 @@ struct AddTorrentSheet: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header.padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
-
-            HStack(spacing: 0) {
-                Form {
-                    saveSection
-                    optionsSection
-                    infoSection
+        DialogFrame(title, note: note, width: 780) {
+            if isUnknown {
+                HStack {
+                    TextField("Link", text: $text, prompt: Text("Magnet link or address of a torrent file")).labelsHidden()
+                    Button("Choose File…") { chooseTorrentFile() }
                 }
-                .formStyle(.grouped)
-                .frame(width: 400)
-
-                Divider()
-                fileList.frame(maxWidth: .infinity)
             }
-
-            Divider()
-            footer.padding(20)
+            HStack(alignment: .top, spacing: 24) {
+                fileList.frame(maxWidth: .infinity, maxHeight: .infinity)
+                ScrollView { options.padding(.trailing, 2) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(width: 350)
+            }
+            .frame(height: 455)
+        } extra: {
+            Button("Information", systemImage: "info.circle") { showsInfo = true }
+                .labelStyle(.iconOnly).buttonStyle(.borderless).help("Info hashes and comment")
+                .popover(isPresented: $showsInfo, arrowEdge: .top) { info }
+            Text(summary).foregroundStyle(hasRoom ? Color.secondary : QB.error).monospacedDigit()
+        } buttons: {
+            if inspection?.hasMetadata == true, fetchedFile != nil { Button("Save Torrent File…", action: saveTorrentFile) }
+            CancelButton { stopFetching(); onCancel() }
+            Button("Add") { add() }.keyboardShortcut(.defaultAction).disabled(source == nil)
         }
-        .frame(width: 860, height: 600)
         .onAppear {
             refresh()
             // A saved default category that isn't a known category starts in "new" mode.
@@ -106,177 +110,131 @@ struct AddTorrentSheet: View {
         .onChange(of: manualMode) { if !manualMode { savePath = defaultPath } }
     }
 
-    // MARK: - Header
+    // MARK: - Title and count
 
-    @ViewBuilder
-    private var header: some View {
-        if let file = torrentFilePath {
-            HStack {
-                Label((file as NSString).lastPathComponent, systemImage: "doc.fill")
-                    .font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                Button("Change…") { chooseTorrentFile() }
-            }
-        } else if let name = inspection?.name, !name.isEmpty {
-            HStack {
-                Text(name).font(.title3.weight(.semibold)).lineLimit(1)
-                Spacer()
-                Button("Choose File…") { chooseTorrentFile() }
-            }
-        } else {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Add Torrent").font(.title3.weight(.semibold))
-                HStack {
-                    TextField("Magnet link or torrent URL", text: $text)
-                        .textFieldStyle(.roundedBorder)
-                    Button("Choose File…") { chooseTorrentFile() }
-                }
-            }
-        }
+    /// A link that isn't one yet, so it can still be changed.
+    private var isUnknown: Bool { torrentFilePath == nil && inspection == nil }
+
+    private var title: String {
+        if let name = inspection?.name, !name.isEmpty { return name }
+        return torrentFilePath.map { ($0 as NSString).lastPathComponent } ?? "Add torrent"
     }
 
-    // MARK: - Form sections
-
-    private var saveSection: some View {
-        Section(remote.map { "Save Location on \($0.server.displayName)" } ?? "Save Location") {
-            Picker("Torrent management", selection: $manualMode) {
-                Text("Automatic").tag(false)
-                Text("Manual").tag(true)
-            }
-            HStack(spacing: 8) {
-                Text("Save to").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                TextField("", text: $savePath)
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-                    .disabled(!manualMode)
-                if remote == nil {
-                    Button { chooseFolder() } label: { Image(systemName: "folder") }
-                        .disabled(!manualMode)
-                }
-            }
-            Toggle("Keep incomplete files in another folder", isOn: $usesIncompletePath)
-            if usesIncompletePath {
-                if remote == nil {
-                    FolderField(title: "Incomplete", path: $incompletePath)
-                } else {
-                    TextField("Incomplete", text: $incompletePath)
-                }
-            }
-            if remote == nil { Toggle("Remember last used save path", isOn: $rememberPath) }
+    private var note: String {
+        var parts: [String] = []
+        if let inspection {
+            parts.append(inspection.hasMetadata ? Format.size(inspection.totalSize) : "Magnet link")
+            if let date = inspection.creationDate { parts.append("made on \(date.formatted(date: .long, time: .omitted))") }
         }
+        if let remote { parts.append("for \(remote.server.displayName)") }
+        return parts.joined(separator: ", ")
     }
 
-    private var optionsSection: some View {
-        Section("Torrent Options") {
-            HStack(spacing: 8) {
-                Text("Name").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                TextField("", text: $torrentName, prompt: Text(inspection?.name ?? "As in the torrent"))
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-            }
+    private var allFiles: [AddFile] { (inspection?.files ?? []).filter { !$0.isPadding } }
+    private var chosenSize: Int64 { allFiles.reduce(0) { deselected.contains($1.id) ? $0 : $0 + $1.size } }
+    private var hasRoom: Bool { freeSpace == 0 || chosenSize <= freeSpace }
+
+    private var summary: String {
+        let free = freeSpace
+        guard inspection?.hasMetadata == true else { return free > 0 ? "\(Format.size(free)) free" : "" }
+        let chosen = allFiles.count { !deselected.contains($0.id) }
+        let size = chosenSize > 0 ? Format.size(chosenSize) : "nothing"
+        if chosen < allFiles.count { return "\(chosen) of \(counted(allFiles.count, "file")), \(size)" }
+        return free > 0 ? "\(size) of \(Format.size(free)) free" : size
+    }
+
+    private var info: some View {
+        Form {
+            LabeledContent("Info hash v1", value: value(inspection?.infoHashV1))
+            LabeledContent("Info hash v2", value: value(inspection?.infoHashV2))
+            LabeledContent("Comment", value: value(inspection?.comment))
+        }
+        .formStyle(.columns).textSelection(.enabled).padding().frame(maxWidth: 460)
+    }
+
+    // MARK: - Options
+
+    private var options: some View {
+        Form {
+            FolderRow(title: "Save to", path: $savePath, isTyped: remote != nil).disabled(!manualMode)
+            Toggle("Let the category choose the folder", isOn: Binding(get: { !manualMode }, set: { manualMode = !$0 }))
+            if remote == nil { Toggle("Remember this folder", isOn: $rememberPath).disabled(!manualMode) }
             Picker("Category", selection: categorySelection) {
                 Text("None").tag("")
                 ForEach(model.categoryNames, id: \.self) { Text($0).tag($0) }
                 Divider()
                 Text("New Category…").tag(newCategoryTag)
             }
-            if addingNewCategory {
-                HStack(spacing: 8) {
-                    Text("Name").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                    TextField("", text: $category, prompt: Text("New category"))
-                    .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
-                }
-            }
-            if remote == nil { Toggle("Set as default category", isOn: $setDefaultCategory) }
-            HStack(spacing: 8) {
-                Text("Tags").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
-                TextField("", text: $tagsText, prompt: Text("Comma-separated"))
-                    .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
-            }
-            Picker("Content layout", selection: $contentLayout) {
+            .fixedSize()
+            if addingNewCategory { TextField("New category", text: $category, prompt: Text("For example Movies")) }
+            if remote == nil { Toggle("Use it for new torrents too", isOn: $setDefaultCategory) }
+            TextField("Tags", text: $tagsText, prompt: Text("Separate with commas"))
+            TextField("Name", text: $torrentName, prompt: Text("As in the torrent"))
+            Picker("Folder layout", selection: $contentLayout) {
                 ForEach(TorrentContentLayout.allCases) { Text($0.label).tag($0) }
             }
-            Toggle("Start torrent", isOn: $startTorrent)
-            if startTorrent {
-                Picker("Stop when", selection: $stopCondition) { ForEach(StopCondition.allCases) { Text($0.label).tag($0) } }
-            }
-            Toggle("Add to top of queue", isOn: $topOfQueue)
-            Toggle("Download in sequential order", isOn: $sequential)
-            Toggle("Download first and last pieces first", isOn: $firstLastPiece)
-            Toggle("Skip hash check", isOn: $skipHashCheck)
+            .fixedSize()
+            Picker("Stop when", selection: $stopCondition) { ForEach(StopCondition.allCases) { Text($0 == .none ? "Never" : $0.label).tag($0) } }
+                .fixedSize().disabled(!startTorrent)
+            Toggle("Keep incomplete files in another folder", isOn: $usesIncompletePath)
+            if usesIncompletePath { FolderRow(title: "Incomplete", path: $incompletePath, isTyped: remote != nil) }
+            Toggle("Add to the top of the queue", isOn: $topOfQueue)
+            Toggle("Download in order", isOn: $sequential)
+            Toggle("First and last pieces first", isOn: $firstLastPiece)
+            Toggle("Skip the hash check", isOn: $skipHashCheck)
             if remote == nil { Toggle("Pre-allocate disk space", isOn: $preallocate) }
+            Toggle("Start right away", isOn: $startTorrent)
         }
-    }
-
-    private var infoSection: some View {
-        Section("Information") {
-            LabeledContent("Size", value: inspection?.hasMetadata == true
-                ? "\(Format.size(inspection?.totalSize ?? 0))  ·  \(Format.size(freeSpace)) free"
-                : metadataText)
-            LabeledContent("Date", value: inspection?.creationDate.map(Format.date) ?? "—")
-            LabeledContent("Info hash v1", value: value(inspection?.infoHashV1))
-            LabeledContent("Info hash v2", value: value(inspection?.infoHashV2))
-            LabeledContent("Comment", value: value(inspection?.comment))
-        }
+        .formStyle(.columns)
     }
 
     // MARK: - File list
 
+    @ViewBuilder
     private var fileList: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Button("Select All") { deselected.subtract(files.map(\.id)) }
-                Button("Select None") { deselected = Set(files.map(\.id)) }
-                Spacer()
-                TextField("Filter files…", text: $fileFilter)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(width: 150)
-            }
-            .padding(12)
-            .disabled(inspection?.hasMetadata != true)
-
-            Divider()
-
-            if inspection?.hasMetadata == true {
-                List(files) { file in
-                    Toggle(isOn: binding(for: file)) {
-                        HStack(spacing: 6) {
-                            FileIcon(name: file.name)
-                            Text(file.name).lineLimit(1)
-                            Spacer()
-                            Text(Format.size(file.size)).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    }
-                    .toggleStyle(.checkbox)
+        if inspection?.hasMetadata == true {
+            VStack(spacing: 8) {
+                HStack(spacing: 10) {
+                    TextField("Filter files", text: $fileFilter, prompt: Text("Filter files")).labelsHidden()
+                    Button("All") { deselected.subtract(files.map(\.id)) }.help("Choose all files")
+                    Button("None") { deselected.formUnion(files.map(\.id)) }.help("Choose no files")
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
-            } else {
+                .buttonStyle(.link)
+                GroupBox {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(files) { file in
+                                if file.id != files.first?.id { Divider() }
+                                Toggle(isOn: binding(for: file)) {
+                                    HStack(spacing: 6) {
+                                        FileIcon(name: file.name)
+                                        Text(file.name).lineLimit(1).truncationMode(.middle).help(file.path)
+                                        Spacer(minLength: 8)
+                                        Text(Format.size(file.size)).foregroundStyle(.secondary).monospacedDigit()
+                                    }
+                                }
+                                .toggleStyle(.checkbox)
+                                .font(.callout)
+                                .padding(.vertical, 5)
+                            }
+                        }
+                        .padding(.horizontal, 4)
+                    }
+                    .overlay { if files.isEmpty { Text("No file has this in its name").foregroundStyle(.secondary) } }
+                }
+            }
+        } else {
+            GroupBox {
                 VStack(spacing: 6) {
                     if source != nil, canFetchMetadata { ProgressView().controlSize(.small) }
-                    Text(source == nil ? "No torrent yet" : canFetchMetadata ? "Looking for the file list…" : "The file list isn\u{2019}t known yet")
+                    Text(source == nil ? "No torrent yet" : canFetchMetadata ? "Looking for the file list…" : "The file list isn\u{2019}t known yet").fontWeight(.semibold)
                     if source != nil {
-                        Text("A magnet link has no file list, so it has to come from a peer. You can add the torrent without waiting.")
-                            .font(.callout)
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: 260)
+                        Text("A magnet link has none, so it has to come from a peer. You can add it without waiting.")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 260)
                     }
                 }
-                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }
-    }
-
-    // MARK: - Footer
-
-    private var footer: some View {
-        HStack {
-            Spacer()
-            if inspection?.hasMetadata == true, fetchedFile != nil { Button("Save Torrent File…", action: saveTorrentFile) }
-            Button("Cancel", role: .cancel) { stopFetching(); onCancel() }.keyboardShortcut(.cancelAction)
-            Button("Add") { add() }.keyboardShortcut(.defaultAction).disabled(source == nil)
         }
     }
 
@@ -305,12 +263,9 @@ struct AddTorrentSheet: View {
         )
     }
 
-    private var metadataText: String { source == nil ? "—" : "Not known yet" }
-
     private var files: [AddFile] {
-        let all = (inspection?.files ?? []).filter { !$0.isPadding }
-        guard !fileFilter.isEmpty else { return all }
-        return all.filter { $0.name.localizedCaseInsensitiveContains(fileFilter) }
+        guard !fileFilter.isEmpty else { return allFiles }
+        return allFiles.filter { $0.name.localizedCaseInsensitiveContains(fileFilter) }
     }
 
     private var defaultPath: String { remote?.defaultSavePath ?? TorrentSettings.downloadPath }
@@ -405,14 +360,6 @@ struct AddTorrentSheet: View {
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.torrent]
         if panel.runModal() == .OK, let url = panel.url { torrentFilePath = url.path }
-    }
-
-    private func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.directoryURL = URL(fileURLWithPath: savePath)
-        if panel.runModal() == .OK, let url = panel.url { savePath = url.path }
     }
 }
 

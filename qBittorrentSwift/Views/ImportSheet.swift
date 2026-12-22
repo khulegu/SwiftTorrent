@@ -16,51 +16,38 @@ struct ImportSheet: View {
     @State private var reloads = 0
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Import from qBittorrent").font(.title3.weight(.semibold))
-                Text("Progress, categories, tags, limits and upload totals come along. The downloaded files stay where they are, and nothing in qBittorrent changes.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-
-            if isQBittorrentRunning { QuitBanner() }
-            Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-
-            if let library, !library.entries.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Toggle("Start the torrents that were running", isOn: $startRunning)
-                    if !library.settings.isEmpty {
-                        Toggle("Also copy settings: \(library.settings.map { "\($0.label.lowercasedFirst) \($0.valueText.lowercasedFirst)" }.formatted(.list(type: .and)))", isOn: $copySettings)
+        DialogFrame("Import from qBittorrent", note: "Progress, categories, tags, limits and upload totals come along. The files stay where they are, and qBittorrent isn\u{2019}t changed.", width: 520) {
+            if isQBittorrentRunning {
+                DialogWarning(text: "Quit qBittorrent first, so it saves its latest progress.") {
+                    Button("Quit qBittorrent") {
+                        NSRunningApplication.runningApplications(withBundleIdentifier: QBittorrentLibrary.bundleIdentifier).forEach { $0.terminate() }
                     }
-                    Text("Both apps then use the same files, so don\u{2019}t run a torrent in both at once.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding([.horizontal, .top], 20)
             }
-
-            HStack {
-                Button("Choose Folder…", action: chooseFolder)
-                if let library, library.unreadable > 0 {
-                    Label("\(library.unreadable) couldn\u{2019}t be read", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(.secondary)
+            content
+            if let library, !library.entries.isEmpty {
+                Toggle(isOn: $startRunning) {
+                    Text("Start the ones that were running")
+                    Text("Don\u{2019}t run a torrent in both apps at once: they use the same files.")
                 }
-                Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(chosen.isEmpty ? "Import" : "Import \(chosen.count)", action: startImport)
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(chosen.isEmpty || isQBittorrentRunning)
+                if !library.settings.isEmpty {
+                    Toggle(isOn: $copySettings) {
+                        Text("Also copy settings")
+                        Text(library.settings.map { "\($0.label) \($0.valueText.lowercasedFirst)" }.joined(separator: ", "))
+                    }
+                }
             }
-            .padding(20)
+        } extra: {
+            Button("Other Folder…", action: chooseFolder)
+            if let library, library.unreadable > 0 {
+                Label("\(library.unreadable) couldn\u{2019}t be read", systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
+            }
+        } buttons: {
+            CancelButton { dismiss() }
+            Button(chosen.isEmpty ? "Import" : "Import \(counted(chosen.count, "Torrent"))", action: startImport)
+                .keyboardShortcut(.defaultAction)
+                .disabled(chosen.isEmpty || isQBittorrentRunning)
         }
-        .frame(width: 720, height: 560)
         .task(id: Source(folder: folder, reloads: reloads)) {
             let folder = folder
             library = await Task.detached { QBittorrentLibrary(folder: folder) }.value
@@ -85,16 +72,16 @@ struct ImportSheet: View {
                     description: Text(library.usesDatabase
                         ? "This qBittorrent keeps its torrents in a database. In its Settings > Advanced, set \u{201C}Resume data storage type\u{201D} to \u{201C}Fastresume files\u{201D}, restart it, quit it, and try again."
                         : "There are no saved torrents in \(folder.path(percentEncoded: false))."))
+                    .frame(height: 220)
             } else {
-                List(library.entries) { entry in
+                RowsBox(items: library.entries, limit: 5, height: 230) { entry in
                     ImportRow(entry: entry, isInList: model.isInList(entry), isOn: Binding(
                         get: { !excluded.contains(entry.id) },
                         set: { if $0 { excluded.remove(entry.id) } else { excluded.insert(entry.id) } }))
                 }
-                .listStyle(.inset(alternatesRowBackgrounds: true))
             }
         } else {
-            ProgressView().controlSize(.small)
+            ProgressView().controlSize(.small).frame(maxWidth: .infinity).frame(height: 180)
         }
     }
 
@@ -125,16 +112,9 @@ private struct ImportRow: View {
     var body: some View {
         Toggle(isOn: isInList ? .constant(false) : $isOn) {
             HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).lineLimit(1).truncationMode(.middle)
-                    Text(details).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
+                TwoLines(name: entry.name, detail: details)
                 Spacer(minLength: 0)
-                if entry.hasMetadata {
-                    Text(Format.size(entry.size)).foregroundStyle(.secondary).monospacedDigit()
-                    CustomProgressBar(value: entry.progress)
-                        .frame(width: 90)
-                }
+                if entry.hasMetadata { Text(Format.size(entry.size)).foregroundStyle(.secondary).monospacedDigit() }
             }
             .padding(.leading, 4)
         }
@@ -145,23 +125,8 @@ private struct ImportRow: View {
 
     private var details: String {
         if isInList { return "Already in the list" }
-        return ([entry.isStopped ? "Stopped" : "Running", entry.category] + entry.tags + [entry.currentPath])
+        return ([(entry.isStopped ? "Stopped" : "Running") + (entry.hasMetadata ? ", \(Int(entry.progress * 100))%" : ""), entry.category] + entry.tags + [entry.currentPath])
             .filter { !$0.isEmpty }.joined(separator: " · ")
-    }
-}
-
-private struct QuitBanner: View {
-    var body: some View {
-        HStack {
-            Label("Quit qBittorrent first, so it saves its latest progress.", systemImage: "exclamationmark.triangle.fill")
-            Spacer()
-            Button("Quit qBittorrent") {
-                NSRunningApplication.runningApplications(withBundleIdentifier: QBittorrentLibrary.bundleIdentifier).forEach { $0.terminate() }
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(.yellow.opacity(0.15))
     }
 }
 

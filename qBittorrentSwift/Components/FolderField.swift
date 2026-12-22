@@ -21,12 +21,14 @@ struct FolderField: View {
         }
     }
 
-    private func choose() {
+    private func choose() { if let chosen = Self.chooseFolder(from: path, choosesFile: choosesFile) { path = chosen } }
+
+    static func chooseFolder(from path: String, choosesFile: Bool = false) -> String? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = !choosesFile
         panel.canChooseFiles = choosesFile
         panel.canCreateDirectories = true
         if !path.isEmpty { panel.directoryURL = URL(fileURLWithPath: path) }
-        if panel.runModal() == .OK, let url = panel.url { path = url.path }
+        return panel.runModal() == .OK ? panel.url?.path : nil
     }
 }

@@ -11,7 +11,10 @@ struct RSSView: View {
     @State private var text = ""
     @State private var showsRules = false
 
-    enum Prompt { case addFeed(String), addFolder(String), rename(RSSFeed.ID), address(RSSFeed.ID) }
+    private enum Prompt: Identifiable {
+        case addFeed(String), addFolder(String), rename(RSSFeed.ID), address(RSSFeed.ID)
+        var id: String { String(describing: self) }
+    }
 
     private var store: RSSStore { model.rss }
 
@@ -51,10 +54,14 @@ struct RSSView: View {
             }
         }
         .sheet(isPresented: $showsRules) { RSSRulesSheet(store: store) }
-        .alert(title, isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })) {
-            TextField(isAddress ? "Address" : "Name", text: $text)
-            Button("OK", action: finish)
-            Button("Cancel", role: .cancel) {}
+        .sheet(item: $prompt) { prompt in
+            switch prompt {
+            case .addFeed(let folder):
+                LineSheet("Add a feed", field: "Address", example: "https://example.org/rss", button: "Add") { if let id = store.addFeed($0, in: folder) { selection = id } }
+            case .addFolder(let folder): LineSheet("New folder", example: "For example Shows", button: "Create") { store.addFolder($0, in: folder) }
+            case .rename(let id): LineSheet("Rename this feed", text: text, button: "Rename") { store.renameFeed(id, to: $0) }
+            case .address(let id): LineSheet("Address of the feed", text: text, field: "Address", button: "Save") { store.setURL(id, $0) }
+            }
         }
         .onAppear { if selection == nil { selection = "all" } }
     }
@@ -208,28 +215,6 @@ struct RSSView: View {
     // MARK: Prompts
 
     private func ask(_ new: Prompt, _ value: String) { text = value; prompt = new }
-
-    private var isAddress: Bool { switch prompt { case .addFeed, .address: true; default: false } }
-
-    private var title: String {
-        switch prompt {
-        case .addFeed: "Add Feed"
-        case .addFolder: "New Folder"
-        case .rename: "Rename Feed"
-        case .address: "Feed Address"
-        case nil: ""
-        }
-    }
-
-    private func finish() {
-        switch prompt {
-        case .addFeed(let folder): if let id = store.addFeed(text, in: folder) { selection = id }
-        case .addFolder(let folder): store.addFolder(text, in: folder)
-        case .rename(let id): store.renameFeed(id, to: text)
-        case .address(let id): store.setURL(id, text)
-        case nil: break
-        }
-    }
 }
 
 private struct ArticleDetail: View {

@@ -18,10 +18,9 @@ struct TorrentPrompts: ViewModifier {
             .sheet(item: Binding(get: { model.alreadyInList }, set: { _ in })) { found in
                 AlreadyInListSheet(found: found) { model.finishAlreadyInList(addsTrackers: $0) }
             }
-            .alert(model.errorTitle ?? model.remote.map { "That Didn\u{2019}t Work on \($0.server.displayName)" } ?? "Couldn\u{2019}t Add or Save the Torrent", isPresented: Binding(
-                get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil; model.errorTitle = nil } })) {
-                Button("OK") {}
-            } message: { Text(model.errorMessage ?? "") }
+            .sheet(item: Binding(get: { model.message }, set: { _ in })) { message in
+                MessageSheet(message: message) { model.message = nil }
+            }
             .modifier(TextPrompts(model: model))
             .sheet(isPresented: $model.showsImport) { ImportSheet() }
             .sheet(isPresented: $model.showsLinks) { LinksSheet() }
@@ -41,95 +40,16 @@ struct TorrentPrompts: ViewModifier {
             .sheet(isPresented: isPresented { if case .renameFiles = $0 { true } else { false } }) {
                 if case .renameFiles(let id) = model.prompt { RenameFilesSheet(id: id) }
             }
-            .modifier(WhenDonePrompt(model: model))
+            .sheet(isPresented: Binding(get: { model.whenDoneCountdown != nil }, set: { _ in })) { WhenDoneSheet(model: model, action: model.whenDone) }
     }
 
     /// The Add dialog closes through its own buttons, which take the request off the queue, so
     /// there is nothing to do when SwiftUI writes nil.
     private var nextRequest: Binding<AddRequest?> {
-        Binding(get: { model.alreadyInList == nil && model.errorMessage == nil ? model.addQueue.first : nil }, set: { _ in })
+        Binding(get: { model.alreadyInList == nil && model.message == nil ? model.addQueue.first : nil }, set: { _ in })
     }
 
     private func isPresented(_ matches: @escaping (TorrentPrompt?) -> Bool) -> Binding<Bool> {
         Binding(get: { matches(model.prompt) }, set: { if !$0 { model.prompt = nil } })
-    }
-}
-
-/// The dialogs that ask for one line of text.
-private struct TextPrompts: ViewModifier {
-    @Bindable var model: AppModel
-
-    private struct Wording {
-        var title: String, field: String, button: String, message = ""
-    }
-
-    func body(content: Content) -> some View {
-        content.alert(wording?.title ?? "", isPresented: Binding(
-            get: { wording != nil }, set: { if !$0 { model.prompt = nil } })) {
-            if let wording {
-                TextField(wording.field, text: $model.promptText)
-                Button(wording.button, action: finish)
-                Button("Cancel", role: .cancel) {}
-            }
-        } message: { Text(wording?.message ?? "") }
-    }
-
-    private var wording: Wording? {
-        switch model.prompt {
-        case .rename: Wording(title: "Rename Torrent", field: "Name", button: "Rename", message: "The files on disk keep their names.")
-        case .newCategory: Wording(title: "New Category", field: "Name", button: "Create")
-        case .newSubcategory(let parent): Wording(title: "New Subcategory", field: "Name", button: "Create", message: "Inside \u{201C}\(parent)\u{201D}.")
-        case .addTag: Wording(title: "Add Tag", field: "Tag", button: "Add")
-        case .newTag: Wording(title: "New Tag", field: "Tag", button: "Create")
-        case .editTracker: Wording(title: "Edit Tracker", field: "Address", button: "Save")
-        case .addWebSeeds: Wording(title: "Add HTTP Sources", field: "Addresses", button: "Add", message: "Separate several addresses with spaces.")
-        case .editWebSeed: Wording(title: "Edit HTTP Source", field: "Address", button: "Save")
-        case .addPeers: Wording(title: "Add Peers", field: "Address:port", button: "Add", message: "For example 192.0.2.1:6881. Separate several with spaces.")
-        case .comment: Wording(title: "Comment", field: "Comment", button: "Save")
-        case .addTracker: Wording(title: "Add Trackers", field: "Tracker addresses", button: "Add", message: "Separate several addresses with spaces.")
-        case .location: Wording(title: "Move To", field: "Folder", button: "Move", message: "The full path of a folder on the server.")
-        case .categoryPath(let name): Wording(title: "Save Path", field: "Folder", button: "Save", message: "Where the server saves torrents in \u{201C}\(name)\u{201D}. Leave it empty for the usual folder.")
-        default: nil
-        }
-    }
-
-    private func finish() {
-        let text = model.promptText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if case .comment(let id) = model.prompt { model.engine.setComment(id, text); return }   // may be emptied
-        if case .categoryPath(let name) = model.prompt { model.setCategoryPath(name, path: text); return }
-        guard !text.isEmpty else { return }
-        let words = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        switch model.prompt {
-        case .rename(let id): model.renameTorrent(id, name: text)
-        case .newCategory(let ids):
-            model.createCategory(text)
-            ids.forEach { model.setCategory($0, text) }
-        case .addTag(let ids): model.toggleTag(text, on: ids, enabled: true)
-        case .addTracker(let id): model.addTrackers(id, urls: words)
-        case .newSubcategory(let parent): model.createCategory(parent + "/" + text)
-        case .newTag: model.createTag(text)
-        case .editTracker(let id, let url): model.replaceTracker(id, url, with: text)
-        case .addWebSeeds(let id): model.engine.addWebSeeds(id, urls: words)
-        case .editWebSeed(let id, let url):
-            guard text != url else { break }
-            model.engine.addWebSeeds(id, urls: [text])
-            model.engine.removeWebSeeds(id, urls: [url])
-        case .addPeers(let id): model.addPeers(id, text: text)
-        case .location(let ids): ids.forEach { model.engine.setLocation($0, path: text) }
-        default: break
-        }
-    }
-}
-
-/// The last chance to keep the Mac on.
-private struct WhenDonePrompt: ViewModifier {
-    let model: AppModel
-
-    func body(content: Content) -> some View {
-        content.alert("All Downloads Are Finished", isPresented: Binding(get: { model.whenDoneCountdown != nil }, set: { _ in })) {
-            Button("Cancel", role: .cancel) { model.cancelWhenDone() }
-        } message: {
-            Text("\(model.whenDone.label) in \(model.whenDoneCountdown ?? 0) seconds.")
-        }
     }
 }

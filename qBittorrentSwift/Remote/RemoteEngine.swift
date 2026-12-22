@@ -25,7 +25,10 @@ final class RemoteEngine: TorrentEngine {
     var onChange: (() -> Void)?
     var onEvents: (([EngineEvent]) -> Void)?
     /// A command the server refused, in words for the person.
-    var onFailure: ((String) -> Void)?
+    /// Why a command didn't work, and whether it had reached the server.
+    var onFailure: ((_ reason: String, _ wasSent: Bool) -> Void)?
+    /// Commands from while there was no connection.
+    private var unsent: [Command] = []
 
     // What the server has told so far. Its answers only hold what changed since the last one.
     private var answerID = 0
@@ -492,16 +495,33 @@ final class RemoteEngine: TorrentEngine {
         work()
     }
 
+    /// Connects, then sends the commands that couldn't be sent before.
+    @MainActor
+    func sendAgain() {
+        let again = unsent
+        unsent = []
+        if status != .connected { reconnect() }
+        Task { @MainActor [weak self] in
+            for _ in 0..<40 where self?.status == .connecting { try? await Task.sleep(for: .milliseconds(250)) }
+            guard let self else { return }
+            self.commands = again + self.commands
+            self.work()
+        }
+    }
+
     private func work() {
         guard worker == nil else { return }
         worker = Task { @MainActor [weak self] in
-            var failure: String?
+            var failure: String?, unsent: [Command] = []
             while let self, !Task.isCancelled {
                 self.queueLimits()
                 guard !self.commands.isEmpty else { break }
                 let command = self.commands.removeFirst()
                 do {
-                    guard self.status == .connected else { throw RemoteError.unreachable("There is no connection to the server at the moment.") }
+                    guard self.status == .connected else {
+                        unsent.append(command)
+                        throw RemoteError.unreachable("There is no connection to the server at the moment.")
+                    }
                     do {
                         try await self.run(command)
                     } catch RemoteError.needsSignIn {
@@ -518,7 +538,8 @@ final class RemoteEngine: TorrentEngine {
             self.worker = nil
             if let failure {
                 self.answerID = 0   // what was changed here in advance may be wrong
-                self.onFailure?(failure)
+                self.unsent = unsent
+                self.onFailure?(failure, unsent.isEmpty)
             }
             self.refreshSoon()
         }

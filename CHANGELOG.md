@@ -7,6 +7,11 @@ What changed for the people who use the app, newest first.
 - Choose a light or dark appearance, or the one of your Mac: Settings > Behavior.
 - Shorter context menus with icons: what you do often is on top, the rest is in Options and More.
   "Ask Siri" is gone from them.
+- All dialogs are new, and look and work the same. The Add dialog has the files on the left and every
+  choice on the right, and says whether it fits on the disk.
+- Rename Files shows the new names before you rename, Limits has a switch for each limit, and a new
+  category can get its own folder right away.
+- A message when the disk is full, and "Try Again" when a download or a server didn't answer.
 - Adding a torrent that is already in the list shows it, and only asks when there are new trackers.
   The trackers of private torrents stay as they are.
 - The chosen filters in the sidebar have a soft grey fill instead of a blue one.

@@ -32,6 +32,13 @@ enum TorrentPrompt: Equatable {
     case location(Set<Torrent.ID>)
     case categoryPath(String)
     case remove(Set<Torrent.ID>)
+
+    var asksForText: Bool {
+        switch self {
+        case .editTrackers, .renameFiles, .limits, .remove: false
+        default: true
+        }
+    }
 }
 
 /// What the menus need to know about a group of torrents. Kept apart from `torrents`, which
@@ -138,15 +145,13 @@ final class AppModel {
 
     // Dialogs. A duplicate is asked about before the next torrent in the queue is shown.
     var prompt: TorrentPrompt?
-    var promptText = ""
-    var errorMessage: String?
+    var message: AppMessage?
     var showsImport = false
     var showsLinks = false
     private(set) var addQueue: [AddRequest] = []
     private(set) var alreadyInList: AlreadyInList?
     /// Counts up when the list should scroll to the selected torrent.
     private(set) var revealCount = 0
-    var errorTitle: String?   // nil = the usual one
 
     /// What was just removed and can still come back.
     private(set) var removal: Removal?
@@ -217,11 +222,13 @@ final class AppModel {
         connection = .connecting
         alternativeSpeedLimits = false
         attach()
-        remote.onFailure = { [weak self] message in
+        remote.onFailure = { [weak self] text, wasSent in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.log(message, .warning)
-                self.errorMessage = message
+                self.log(text, .warning)
+                // Only what never reached the server can be sent again without doing it twice.
+                self.message = AppMessage(title: "That didn\u{2019}t work on \(remote.server.displayName)", text: text,
+                                          action: wasSent ? nil : .init(label: "Try Again") { [weak remote] in remote?.sendAgain() })
                 // A removal may not have worked, so show again what the server still has.
                 self.leaving = self.removal?.torrents ?? []
             }
@@ -580,9 +587,9 @@ final class AppModel {
     /// already in the list (says so, and offers to add new trackers).
     private func checked(_ source: String, isFile: Bool) -> AddInspection? {
         guard let inspection = inspect(source, isFile: isFile) else {
-            errorMessage = isFile
-                ? "\u{201C}\((source as NSString).lastPathComponent)\u{201D} is not a valid torrent file."
-                : "That is not a valid magnet link."
+            message = isFile
+                ? AppMessage(title: "This isn\u{2019}t a torrent file", item: (source as NSString).lastPathComponent, text: "It is empty or damaged. Download it again and add it once more.")
+                : AppMessage(title: "This isn\u{2019}t a magnet link", text: "A part of it is missing. Copy the whole link and add it once more.")
             return nil
         }
         if let existing = inspection.existingID {
@@ -592,7 +599,7 @@ final class AppModel {
             if choice == 1 {
                 if !torrent.isPrivate { engine.mergeTrackers(existing, trackers: inspection.trackers) }
             } else if choice == 2 {
-                errorMessage = "\u{201C}\(torrent.name)\u{201D} is already in the list."
+                message = AppMessage(title: "This torrent is already in the list", item: torrent.name, text: "Nothing was changed.")
             } else {
                 var found = alreadyInList ?? AlreadyInList()
                 found.add(torrent, trackers: inspection.trackers)
@@ -610,12 +617,12 @@ final class AppModel {
 
     /// Fetches a .torrent file from the web, then carries on as if it had been opened from disk.
     private func download(_ address: String, options: AddOptions?) {
-        guard let url = URL(string: address) else { errorMessage = "That is not a valid address."; return }
+        guard let url = URL(string: address) else { message = AppMessage(title: "This isn\u{2019}t an address", item: address, text: "Copy the whole address and add it once more."); return }
         Task {
             do {
                 let (data, response) = try await ProxyConfiguration.session(for: \.forGeneral).data(from: url)
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-                    errorMessage = "The server answered with error \(http.statusCode)."
+                    downloadFailed(address, options, "The site answered with error \(http.statusCode).")
                     return
                 }
                 let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -625,9 +632,14 @@ final class AppModel {
                 try data.write(to: file)
                 open(file.path, isFile: true, options: options)
             } catch {
-                errorMessage = "The torrent file couldn\u{2019}t be downloaded. \(error.localizedDescription)"
+                downloadFailed(address, options, error.localizedDescription)
             }
         }
+    }
+
+    private func downloadFailed(_ address: String, _ options: AddOptions?, _ reason: String) {
+        message = AppMessage(title: "The torrent file couldn\u{2019}t be downloaded", item: address, text: reason,
+                             action: .init(label: "Try Again") { [weak self] in self?.download(address, options: options) })
     }
 
     // MARK: - Importing from qBittorrent
@@ -667,8 +679,11 @@ final class AppModel {
     func startAll() { torrents.filter(\.state.isPaused).forEach { engine.resume($0.id) } }
     func stopAll() { torrents.filter { !$0.state.isPaused }.forEach { engine.pause($0.id) } }
 
-    func ask(_ prompt: TorrentPrompt) {
-        promptText = switch prompt {
+    func ask(_ prompt: TorrentPrompt) { self.prompt = prompt }
+
+    /// What a dialog that asks for text starts with.
+    func startText(_ prompt: TorrentPrompt) -> String {
+        switch prompt {
         case .rename(let id): torrent(id)?.name ?? ""
         case .comment(let id): torrent(id)?.comment ?? ""
         case .editTracker(_, let url), .editWebSeed(_, let url): url
@@ -676,7 +691,6 @@ final class AppModel {
         case .categoryPath(let name): categoryPath(name) ?? ""
         default: ""
         }
-        self.prompt = prompt
     }
 
     /// Every Remove command ends up here, so "Confirm when removing" applies to all of them.
@@ -810,7 +824,8 @@ final class AppModel {
         let addresses = text.split(whereSeparator: \.isWhitespace).map(String.init)
         let count = engine.addPeers(id, addresses: addresses)
         if count < addresses.count {
-            errorMessage = "\(addresses.count - count) of the addresses can\u{2019}t be used. Write them as 192.0.2.1:6881 or [2001:db8::1]:6881."
+            message = AppMessage(title: count == 0 ? "No peers were added" : "\(addresses.count - count) of the peers weren\u{2019}t added",
+                                 text: "Write them as 192.0.2.1:6881 or [2001:db8::1]:6881.")
         }
     }
 
@@ -861,14 +876,24 @@ final class AppModel {
             case .finished: text = "Finished: \(name)"; event.hash.map { justFinished[$0] = 0 }
             case .moved: text = "Moved: \(event.message)"
             case .externalAddress: text = "External address: \(event.message)"; DynamicDNS.addressChanged(event.message)
-            case .log, .error: text = event.message
+            case .log: text = event.message
+            case .error:
+                text = event.message
+                // One dialog, also when every torrent on the disk stops.
+                if text.contains("No space left on device"), message == nil { diskIsFull(torrents.first { $0.hash == event.hash }) }
             case .filesLeft:
                 text = event.message
-                errorTitle = "Couldn\u{2019}t Move the Files to the Trash"
-                errorMessage = event.message
+                message = AppMessage(title: "The files aren\u{2019}t in the Trash", text: event.message)
             }
             logStore.add(text, event.level, date: event.date)
         }
+    }
+
+    private func diskIsFull(_ torrent: Torrent?) {
+        let needed = torrent.map { "\(Format.size($0.remaining)) are still needed. " } ?? ""
+        message = AppMessage(title: "The disk is full", item: torrent?.name ?? "",
+                             text: needed + "The torrent has stopped. Make room, then start it again.",
+                             action: torrent.map { torrent in .init(label: "Show in Finder") { [weak self] in self?.showInFinder(torrent.id) } })
     }
 
     /// Runs what waited for a torrent: a new one has to be in the list, and a finished one has
@@ -897,16 +922,23 @@ final class AppModel {
 
     private func startCountdown() {
         guard whenDoneCountdown == nil else { return }
-        whenDoneCountdown = 20
+        whenDoneCountdown = Self.whenDoneSeconds
         Task {
             while let left = whenDoneCountdown, left > 0 {
                 try? await Task.sleep(for: .seconds(1))
                 if whenDoneCountdown != nil { whenDoneCountdown = left - 1 }
             }
             guard whenDoneCountdown != nil else { return }
-            whenDoneCountdown = nil
-            whenDone.perform()
+            finishWhenDone()
         }
+    }
+
+    static let whenDoneSeconds = 20
+
+    func finishWhenDone() {
+        guard whenDoneCountdown != nil else { return }
+        whenDoneCountdown = nil
+        whenDone.perform()
     }
 
     func cancelWhenDone() { whenDoneCountdown = nil; whenDone = .nothing }
@@ -1002,7 +1034,7 @@ final class AppModel {
                 left -= 1
                 if !worked { failed += 1 }
                 guard left == 0, failed > 0 else { return }
-                self?.errorMessage = "\(failed) torrent files couldn\u{2019}t be saved. A magnet link has none until its metadata has been downloaded."
+                self?.message = AppMessage(title: "\(counted(failed, "torrent file")) couldn\u{2019}t be saved", text: "A magnet link has none until its file list has arrived.")
             }
         }
     }
@@ -1014,7 +1046,7 @@ final class AppModel {
         panel.allowedContentTypes = [.torrent]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         engine.exportTorrent(id, to: url.path) { [weak self] worked in
-            if !worked { self?.errorMessage = "The torrent file couldn\u{2019}t be saved. A magnet link has none until its metadata has been downloaded." }
+            if !worked { self?.message = AppMessage(title: "The torrent file couldn\u{2019}t be saved", item: torrent.name, text: "A magnet link has none until its file list has arrived.") }
         }
     }
 
@@ -1031,7 +1063,10 @@ final class AppModel {
     func setFirstLastPiece(_ id: Torrent.ID, enabled: Bool) { engine.setFirstLastPiece(id, enabled: enabled) }
     func setCategoryPath(_ name: String, path: String) { engine.setCategoryPath(name, path: path) }
     func categoryPath(_ name: String) -> String? { engine.categoryPath(name) }
-    func createCategory(_ name: String) { engine.createCategory(name) }
+    func createCategory(_ name: String, folder: String = "") {
+        engine.createCategory(name)
+        if !folder.isEmpty { engine.setCategoryPath(name, path: folder) }
+    }
     func deleteCategory(_ name: String) {
         // The deleted row vanishes from the sidebar; if it was the active filter, fall back
         // to All so the list doesn't filter to an empty, unrecoverable state.

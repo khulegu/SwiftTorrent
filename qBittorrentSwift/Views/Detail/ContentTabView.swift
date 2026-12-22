@@ -7,7 +7,6 @@ struct ContentTabView: View {
     @State private var columnCustomization = TableColumnCustomization<TorrentFile>()
     @State private var selection = Set<TorrentFile.ID>()
     @State private var renaming: TorrentFile?
-    @State private var renameText = ""
     @State private var previewed: URL?
 
     var body: some View {
@@ -82,13 +81,8 @@ struct ContentTabView: View {
             }
             .quickLookPreview($previewed)
         }
-        .alert("Rename File", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
-            TextField("Name", text: $renameText)
-            Button("Rename") {
-                if let file = renaming, !renameText.isEmpty { model.renameFile(file.id, newName: renameText) }
-                renaming = nil
-            }
-            Button("Cancel", role: .cancel) { renaming = nil }
+        .sheet(item: $renaming) { file in
+            LineSheet("Rename this file", text: file.name, button: "Rename") { model.renameFile(file.id, newName: $0) }
         }
     }
 
@@ -102,7 +96,7 @@ struct ContentTabView: View {
                 Button("Show in Finder", systemImage: Symbols.finder) { open(file, reveal: true) }
                 Divider()
             }
-            Button("Rename…", systemImage: "pencil") { renameText = file.name; renaming = file }
+            Button("Rename…", systemImage: "pencil") { renaming = file }
             Button("Copy Path", systemImage: "doc.on.doc") { AppModel.copy(model.filePath(file) ?? "") }
         }
         if !files.isEmpty {

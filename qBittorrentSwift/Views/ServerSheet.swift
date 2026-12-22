@@ -13,61 +13,63 @@ struct ServerSheet: View {
 
     private var isNew: Bool { !servers.list.contains { $0.id == server.id } }
 
-    var body: some View {
-        VStack(spacing: 0) {
-            Form {
-                Section {
-                    TextField("Address", text: $server.address, prompt: Text("192.168.1.20:8080 or https://example.com"))
-                    TextField("Name", text: $server.name, prompt: Text(server.url?.host() ?? "Optional"))
-                } header: {
-                    Text(isNew ? "Control a qBittorrent Server" : "Edit Server")
-                } footer: {
-                    Text("On the server, turn on the Web UI in qBittorrent\u{2019}s options. The address and the port are there too.")
-                        .foregroundStyle(.secondary)
-                }
-                Section {
-                    Picker("Sign in with", selection: $server.usesAPIKey) {
-                        Text("User name and password").tag(false)
-                        Text("API key").tag(true)
-                    }
-                    if server.usesAPIKey {
-                        SecureField("API key", text: $secret, prompt: Text("From qBittorrent 5.2 or later")).focused($isTypingSecret)
-                    } else {
-                        TextField("User name", text: $server.user, prompt: Text("admin"))
-                        SecureField("Password", text: $secret, prompt: Text("Kept in your keychain")).focused($isTypingSecret)
-                    }
-                    if server.isUnprotected {
-                        Label("This address uses http over the internet, so others on the way can read the password. Use https if the server has it.", systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(QB.lock).font(.callout)
-                    }
-                }
-                if let problem { ProblemSection(problem: problem) { trust($0) } }
-            }
-            .formStyle(.grouped)
+    /// A certificate has its own box, with a button.
+    private var isAboutPassword: Bool { [.wrongPassword, .wrongKey, .needsSignIn].contains(problem) }
 
-            Divider()
-            HStack {
-                if !isNew { Button("Remove Server…", role: .destructive) { asksToRemove = true } }
-                if attempt != nil {
-                    ProgressView().controlSize(.small)
-                    Text("Connecting…").foregroundStyle(.secondary)
+    var body: some View {
+        DialogFrame(isNew ? "Control a qBittorrent server" : "Edit server",
+                    note: "Turn on the Web UI in that qBittorrent\u{2019}s options. The address and the port are there too.", width: 440) {
+            Form {
+                TextField("Address", text: $server.address, prompt: Text("192.168.1.20:8080"))
+                if let problem, !isAboutPassword, certificate == nil { ProblemText(text: problem.localizedDescription) }
+                TextField("Name", text: $server.name, prompt: Text(server.url?.host() ?? "Optional"))
+                Picker("Sign in with", selection: $server.usesAPIKey) {
+                    Text("User name and password").tag(false)
+                    Text("API key").tag(true)
                 }
-                Spacer()
-                if problem != nil, server.url != nil { Button("Save Anyway") { save() } }
-                Button("Cancel", role: .cancel) { attempt?.cancel(); dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Connect") { connect() }.keyboardShortcut(.defaultAction).disabled(server.url == nil || attempt != nil)
+                .fixedSize()
+                if server.usesAPIKey {
+                    SecureField("API key", text: $secret, prompt: Text("From qBittorrent 5.2 or later")).focused($isTypingSecret)
+                } else {
+                    TextField("User name", text: $server.user, prompt: Text("admin"))
+                    SecureField("Password", text: $secret, prompt: Text("Kept in your keychain")).focused($isTypingSecret)
+                }
+                if let problem, isAboutPassword { ProblemText(text: problem.localizedDescription) }
             }
-            .padding(20)
+            .formStyle(.columns)
+            if server.isUnprotected {
+                DialogWarning(text: "This address uses http over the internet, so others on the way can read the password. Use https if the server has it.") { EmptyView() }
+            }
+            if let certificate {
+                DialogWarning(text: "This server made its own certificate. That is normal at home. Compare its SHA-256 fingerprint with the one on the server before you trust it.") {
+                    Button("Trust") { trust(certificate) }
+                }
+                Text(certificate).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        } extra: {
+            if attempt != nil {
+                ProgressView().controlSize(.small)
+                Text("Connecting…").foregroundStyle(.secondary)
+            } else if !isNew {
+                Button("Remove…") { asksToRemove = true }
+            }
+        } buttons: {
+            if problem != nil, server.url != nil { Button("Save Anyway") { save() } }
+            CancelButton { attempt?.cancel(); dismiss() }
+            Button("Connect") { connect() }.keyboardShortcut(.defaultAction).disabled(server.url == nil || attempt != nil)
         }
-        .frame(width: 520)
-        .fixedSize(horizontal: false, vertical: true)
         .onAppear { secret = Keychain.password(server.keychainItem) ?? "" }
-        .confirmationDialog("Remove \u{201C}\(server.displayName)\u{201D}?", isPresented: $asksToRemove) {
-            Button("Remove Server", role: .destructive) { servers.remove(server); dismiss() }
-        } message: {
-            Text("Its torrents stay on the server. Only the address and the password are forgotten here.")
+        .sheet(isPresented: $asksToRemove) {
+            DialogFrame("Remove \u{201C}\(server.displayName)\u{201D}?") {
+                Text("Its torrents stay on the server. Only the address and the password are forgotten here.").fixedSize(horizontal: false, vertical: true)
+            } buttons: {
+                CancelButton { asksToRemove = false }
+                Button("Remove", role: .destructive) { asksToRemove = false; servers.remove(server); dismiss() }.tint(.red)
+            }
         }
     }
+
+    private var certificate: String? { if case .untrustedCertificate(let fingerprint) = problem { fingerprint } else { nil } }
 
     private func connect() {
         problem = nil
@@ -83,7 +85,7 @@ struct ServerSheet: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 problem = error as? RemoteError ?? .notQBittorrent
-                if [.wrongPassword, .wrongKey, .needsSignIn].contains(problem) { isTypingSecret = true }
+                if isAboutPassword { isTypingSecret = true }
             }
         }
     }
@@ -99,22 +101,10 @@ struct ServerSheet: View {
     }
 }
 
-private struct ProblemSection: View {
-    let problem: RemoteError
-    let trust: (String) -> Void
-
-    var body: some View {
-        Section {
-            Label(problem.localizedDescription, systemImage: "xmark.octagon.fill").foregroundStyle(QB.error)
-            if case .untrustedCertificate(let fingerprint) = problem {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("That is normal for a server that made its own. Compare this SHA-256 fingerprint with the one on the server before you trust it.")
-                    Text(fingerprint).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
-                    Button("Trust This Certificate") { trust(fingerprint) }
-                }
-            }
-        }
-    }
+/// Under the field it is about.
+private struct ProblemText: View {
+    let text: String
+    var body: some View { Text(text).font(.callout).foregroundStyle(QB.error).fixedSize(horizontal: false, vertical: true) }
 }
 
 /// This Mac and the servers, with a check at the one on screen. For the sidebar and the menu bar.

@@ -151,7 +151,7 @@ private struct SearchResults: View {
         Task {
             var sources: [URL] = []
             for result in chosen { if let url = await model.search.source(of: result) { sources.append(url) } }
-            if !model.open(sources) { model.errorMessage = "The site didn\u{2019}t give a torrent for it." }
+            if !model.open(sources) { model.message = AppMessage(title: "No torrent for it", text: "The site didn\u{2019}t give a torrent. Open its page to look for another one.") }
         }
     }
 }
@@ -162,62 +162,59 @@ private struct PluginsSheet: View {
     @State private var selection: String?
     @State private var problem: String?
     @State private var asksForAddress = false
-    @State private var address = ""
     /// Nothing is installed before this has been read and agreed to.
     @State private var pending: [URL] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Search Plugins").font(.title3.weight(.semibold))
-                Spacer()
-                if store.isBusy { ProgressView().controlSize(.small) }
-            }
-            Table(store.plugins, selection: $selection) {
-                TableColumn("On") { plugin in
-                    Toggle("", isOn: Binding(get: { plugin.isEnabled }, set: { store.setEnabled(plugin.id, $0) })).labelsHidden()
+        DialogFrame("Search plugins", width: 440) {
+            if store.plugins.isEmpty {
+                ContentUnavailableView {
+                    Label("No Plugins Yet", systemImage: "puzzlepiece.extension")
+                } description: {
+                    Text("Each plugin searches one site.")
+                } actions: {
+                    Button("Get the Official Ones…") { Task { await findOfficial() } }.disabled(store.isBusy)
                 }
-                .width(28)
-                TableColumn("Name", value: \.name)
-                TableColumn("Version", value: \.version).width(60)
-                TableColumn("Site", value: \.url)
-            }
-            .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first { Button("Remove Plugin", systemImage: "trash", role: .destructive) { store.remove(id) }.labelStyle(.titleAndIcon) }
-            }
-            .overlay { if store.plugins.isEmpty { Text("No plugins yet").foregroundStyle(.secondary) } }
-            if let problem { Text(problem).foregroundStyle(QB.error).font(.callout).lineLimit(4) }
-            HStack {
-                Menu("Add") {
-                    Button("From File…", action: chooseFiles)
-                    Button("From Web Address…") { address = ""; asksForAddress = true }
-                    Button("Official Plugins…") { Task { await findOfficial() } }
-                    if !fromQBittorrent.isEmpty { Button("The Ones in qBittorrent") { pending = fromQBittorrent } }
+                .frame(height: 220)
+            } else {
+                List(store.plugins, selection: $selection) { plugin in
+                    HStack {
+                        TwoLines(name: plugin.name, detail: "\(URL(string: plugin.url)?.host() ?? plugin.url), version \(plugin.version)")
+                        Spacer()
+                        Toggle(plugin.name, isOn: Binding(get: { plugin.isEnabled }, set: { store.setEnabled(plugin.id, $0) }))
+                            .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                    }
+                    .padding(.vertical, 2)
+                    .contextMenu { Button("Remove Plugin", systemImage: "trash", role: .destructive) { store.remove(plugin.id) }.labelStyle(.titleAndIcon) }
                 }
-                .fixedSize()
-                Button("Remove") { if let selection { store.remove(selection) } }.disabled(selection == nil)
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                .dialogList()
+                .frame(height: 230)
             }
-            .disabled(store.isBusy)
+            if let problem { Text(problem).foregroundStyle(QB.error).font(.callout).lineLimit(4).fixedSize(horizontal: false, vertical: true) }
+        } extra: {
+            Menu("Add") {
+                Button("From a File…", action: chooseFiles)
+                Button("From a Web Address…") { asksForAddress = true }
+                Button("Official Plugins…") { Task { await findOfficial() } }
+                if !fromQBittorrent.isEmpty { Button("The Ones in qBittorrent…") { pending = fromQBittorrent } }
+            }
+            .fixedSize().disabled(store.isBusy)
+            Button("Remove") { if let selection { store.remove(selection) } }.disabled(selection == nil || store.isBusy)
+            if store.isBusy { ProgressView().controlSize(.small) }
+        } buttons: {
+            CloseButton { dismiss() }
         }
-        .padding(20)
-        .frame(width: 600, height: 420)
-        .alert("Plugin Address", isPresented: $asksForAddress) {
-            TextField("https://…/plugin.py", text: $address)
-            Button("Continue") { if let url = URL(string: address), AppModel.isWebAddress(address) { pending = [url] } else { problem = "That is not a web address." } }
-            Button("Cancel", role: .cancel) {}
+        .sheet(isPresented: $asksForAddress) {
+            LineSheet("Add a plugin", field: "Address", example: "https://example.org/plugin.py", button: "Continue") {
+                if let url = URL(string: $0), AppModel.isWebAddress($0) { pending = [url] } else { problem = "That is not a web address." }
+            }
         }
-        .confirmationDialog(pending.count == 1 ? "Install \u{201C}\(pending[0].lastPathComponent)\u{201D}?" : "Install \(pending.count) Plugins?",
-                            isPresented: Binding(get: { !pending.isEmpty }, set: { if !$0 { pending = [] } })) {
-            Button("Install") {
+        .sheet(isPresented: Binding(get: { !pending.isEmpty && !asksForAddress }, set: { if !$0 { pending = [] } })) {
+            InstallPluginsSheet(sources: pending) { agreed in
                 let sources = pending
-                Task { problem = await store.install(sources) }
+                pending = []
+                if agreed { Task { problem = await store.install(sources) } }
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(pending.map(\.lastPathComponent).joined(separator: ", ")
-                 + "\n\nPlugins are small programs that run with your permissions. Only install ones you trust.")
         }
     }
 
@@ -241,3 +238,29 @@ private struct PluginsSheet: View {
         pending = store.available.compactMap { URL(string: SearchStore.officialFolder + $0 + ".py") }
     }
 }
+
+/// Says what a plugin can do before it is installed.
+private struct InstallPluginsSheet: View {
+    let sources: [URL]
+    let finish: (_ agreed: Bool) -> Void
+
+    private struct File: Identifiable { let id: URL }
+
+    var body: some View {
+        DialogFrame(sources.count == 1 ? "Install this plugin?" : "Install \(sources.count) plugins?") {
+            RowsBox(items: sources.map(File.init), limit: 6) { file in
+                Label(file.id.lastPathComponent, systemImage: "puzzlepiece.extension").lineLimit(1).truncationMode(.middle).help(file.id.absoluteString)
+            }
+            DialogWarning(text: "Plugins are small programs that run with your permissions. Only install ones you trust.") { EmptyView() }
+        } buttons: {
+            CancelButton { finish(false) }
+            // Not for the Return key: this one needs a look.
+            Button("Install") { finish(true) }
+        }
+    }
+}
+
+#if DEBUG
+#Preview("Plugins") { PluginsSheet(store: AppModel().search) }
+#Preview("Install") { InstallPluginsSheet(sources: ["eztv.py", "limetorrents.py"].map { URL(fileURLWithPath: "/" + $0) }) { _ in } }
+#endif

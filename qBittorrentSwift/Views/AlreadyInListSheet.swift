@@ -42,25 +42,24 @@ struct AlreadyInListSheet: View {
     private var count: Int { found.newTrackerCount }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(isMany ? "\(found.items.count) torrents are already in the list" : "This torrent is already in the list").font(.headline)
-            RowsBox(items: found.items, limit: 5) { FoundRow(item: $0, showsNews: isMany) }
-            if !isMany, let item = found.items.first { news(of: item) }
-            HStack {
-                Spacer()
-                if count > 0 {
-                    Button("Don\u{2019}t Add", role: .cancel) { close(false) }.keyboardShortcut(.cancelAction)
-                    Button(count == 1 ? "Add 1 Tracker" : "Add \(count) Trackers") { close(true) }.keyboardShortcut(.defaultAction)
-                } else {
-                    // Escape closes it too.
-                    Button("OK") { close(false) }.keyboardShortcut(.defaultAction)
-                        .background { Button("") { close(false) }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
-                }
+        DialogFrame(isMany ? "\(found.items.count) torrents are already in the list" : "This torrent is already in the list") {
+            RowsBox(items: found.items, limit: 5) { item in
+                TorrentLine(name: item.name, state: item.state, progress: item.progress, extra: isMany ? " · \(summary(of: item))" : "")
             }
-            .padding(.top, 4)
+            if !isMany, let item = found.items.first { news(of: item) }
+        } buttons: {
+            if count > 0 {
+                CancelButton(title: "Don\u{2019}t Add") { close(false) }
+                Button("Add \(counted(count, "Tracker"))") { close(true) }.keyboardShortcut(.defaultAction)
+            } else {
+                CloseButton(title: "OK") { close(false) }
+            }
         }
-        .padding(20)
-        .frame(width: 380)
+    }
+
+    private func summary(of item: AlreadyInList.Item) -> String {
+        if item.newTrackers.isEmpty { return item.isPrivate ? "private" : "nothing new" }
+        return counted(item.newTrackers.count, "new tracker")
     }
 
     @ViewBuilder
@@ -87,61 +86,6 @@ private struct NewTracker: Identifiable {
     var label: String {
         guard let url = URLComponents(string: id), let host = url.host else { return id }
         return url.port.map { "\(host):\($0)" } ?? host
-    }
-}
-
-private struct FoundRow: View {
-    let item: AlreadyInList.Item
-    let showsNews: Bool
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: item.state.symbol).foregroundStyle(item.state.tint).frame(width: 16).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).lineLimit(1).truncationMode(.middle).help(item.name)
-                Text(status).font(.caption).foregroundStyle(.secondary)
-            }
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var status: String {
-        // Rounded down: 99.9% isn't finished.
-        let state = "\(item.state.displayName), \(Int(item.progress * 100))%"
-        guard showsNews else { return state }
-        let news = switch item.newTrackers.count {
-        case 0: item.isPrivate ? "private" : "nothing new"
-        case 1: "1 new tracker"
-        case let count: "\(count) new trackers"
-        }
-        return "\(state) · \(news)"
-    }
-}
-
-/// Rows in a box, that scroll when there are many.
-private struct RowsBox<Item: Identifiable, Row: View>: View {
-    let items: [Item]
-    let limit: Int
-    @ViewBuilder let row: (Item) -> Row
-
-    var body: some View {
-        GroupBox {
-            if items.count > limit {
-                ScrollView { rows }.frame(height: 180)
-            } else {
-                rows
-            }
-        }
-    }
-
-    private var rows: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(items) { item in
-                if item.id != items.first?.id { Divider() }
-                row(item).font(.callout).padding(.vertical, 5)
-            }
-        }
-        .padding(.horizontal, 4)
     }
 }
 
