@@ -1,7 +1,11 @@
 import AppKit
 
-/// A right click selects the row under it before its menu opens, as in Finder. AppKit alone only
-/// draws a border around the row. Rows that are selected already stay so, all of them.
+/// A right click selects the row under it before its menu opens, as in Finder. Rows that are
+/// selected already stay so, all of them.
+///
+/// AppKit alone only draws a border around the row, and has no setting against it. So the method
+/// that draws it is replaced, and skips selected rows. If Apple renames or changes that method,
+/// the border comes back and nothing else changes.
 @MainActor
 enum RightClickSelection {
     private static var monitor: Any?
@@ -12,6 +16,22 @@ enum RightClickSelection {
             if event.type == .rightMouseDown || event.modifierFlags.contains(.control) { select(at: event) }
             return event
         }
+        leaveOutBorder()
+    }
+
+    private static func leaveOutBorder() {
+        let selector = NSSelectorFromString("drawContextMenuHighlightForRow:")
+        guard let method = class_getInstanceMethod(NSTableView.self, selector),
+              // Returns nothing and takes one row number.
+              let types = method_getTypeEncoding(method), String(cString: types) == "v24@0:8q16" else { return }
+        typealias Draw = @convention(c) (NSTableView, Selector, Int) -> Void
+        let draw = unsafeBitCast(method_getImplementation(method), to: Draw.self)
+        let drawUnlessSelected: @convention(block) (NSTableView, Int) -> Void = { table, row in
+            // Without a selected row, as in the sidebar, the border is all that shows what the menu is for.
+            let selected = MainActor.assumeIsolated { table.selectedRowIndexes.contains(row) }
+            if !selected { draw(table, selector, row) }
+        }
+        method_setImplementation(method, imp_implementationWithBlock(drawUnlessSelected))
     }
 
     static func select(at event: NSEvent) {
