@@ -14,7 +14,8 @@ struct SidebarRow: View {
             Text(label)
         } icon: {
             if let sign {
-                Image(nsImage: sign.image)
+                // As big as the system's symbols in the other rows.
+                Image(nsImage: sign.image).resizable().frame(width: 17, height: 17)
             } else if let tint {
                 Image(systemName: symbol)
                     .font(symbol == CategoryIcon.dot.symbol ? .caption2 : .body)

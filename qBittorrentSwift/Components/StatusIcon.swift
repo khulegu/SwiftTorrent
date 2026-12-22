@@ -21,7 +21,7 @@ struct StatusIcon: View {
         Group {
             if style == .circles {
                 Image(systemName: state.symbol).foregroundStyle(RowTint(color: state.tint))
-            } else if state.sign.motion != nil, animates, !reducesMotion {
+            } else if state.sign.moves, animates, !reducesMotion {
                 MovingSign(sign: state.sign, color: state.tint)
             } else {
                 Image(nsImage: state.sign.image).foregroundStyle(RowTint(color: state.tint))
@@ -56,70 +56,98 @@ extension TorrentState {
 enum StatusSign: CaseIterable {
     case down, up, stalledDown, stalledUp, waiting, stopped, done, checking, moving, metadata, error
 
-    enum Motion { case forward, turn, pulse }
-
-    /// Only jobs that are over soon move. Downloads and uploads go on for hours, and a list of them would never be still.
-    var motion: Motion? {
-        switch self {
-        case .moving: .forward
-        case .checking: .turn
-        case .metadata: .pulse
-        default: nil
-        }
-    }
-
     static let side: CGFloat = 16
-    static let lineWidth: CGFloat = 2
 
-    /// The lines that move.
-    var lines: CGPath {
-        let path = CGMutablePath()
-        func line(_ points: (CGFloat, CGFloat)...) { path.addLines(between: points.map { CGPoint(x: $0.0, y: $0.1) }) }
-        func dot(_ y: CGFloat) { line((8, y), (8, y + 0.01)) }
-        let middle = CGPoint(x: 8, y: 8)
+    /// A piece of a sign, with its own tone and its own movement.
+    struct Part {
+        enum Style { case line(CGFloat, CGLineCap = .round), fill, hole(CGFloat) }
+        /// Only jobs that are over soon move. Downloads and uploads go on for hours, and a list of them would never be still.
+        enum Motion { case forward, turn, wave(delay: Double) }
+
+        var path: CGPath
+        var style = Style.line(2)
+        var tone: CGFloat = 1
+        var motion: Motion?
+    }
+
+    var moves: Bool { parts.contains { $0.motion != nil } }
+
+    /// Two tones: arrows have a light tray under them, and what rests is on a light disc. Only the error
+    /// is all full, because it must not be missed.
+    var parts: [Part] {
         switch self {
-        case .down:
-            line((8, 2.6), (8, 12.8)); line((3.8, 8.8), (8, 13), (12.2, 8.8))
-        case .up:
-            line((8, 13.4), (8, 3.2)); line((3.8, 7.2), (8, 3), (12.2, 7.2))
-        case .stalledDown:
-            dot(2.6); dot(5.7); line((8, 8.8), (8, 12.6)); line((3.8, 8.8), (8, 13), (12.2, 8.8))
-        case .stalledUp:
-            dot(13.4); dot(10.3); line((8, 7.2), (8, 3.4)); line((3.8, 7.2), (8, 3), (12.2, 7.2))
-        case .waiting:
-            path.addEllipse(in: CGRect(x: 2.2, y: 2.2, width: 11.6, height: 11.6)); line((8, 5), (8, 8.2), (10.2, 9.5))
-        case .done:
-            line((3, 8.7), (6.3, 12), (13, 4.6))
+        case .down: [Self.tray, Part(path: Self.lines([(8, 1.8), (8, 10.2)], [(4.3, 6.9), (8, 10.6), (11.7, 6.9)]))]
+        case .up: [Self.tray, Part(path: Self.lines([(8, 10.6), (8, 2.4)], [(4.3, 5.7), (8, 2), (11.7, 5.7)]))]
+        case .stalledDown: [Self.tray, Part(path: Self.lines([(8, 1.4), (8, 1.41)], [(8, 4.4), (8, 4.41)], [(4.3, 6.9), (8, 10.6), (11.7, 6.9)]))]
+        case .stalledUp: [Self.tray, Part(path: Self.lines([(8, 11), (8, 11.01)], [(8, 8), (8, 8.01)], [(4.3, 5.7), (8, 2), (11.7, 5.7)]))]
+        case .waiting: [Self.disc, Part(path: Self.lines([(8, 4.4), (8, 8.2), (10.5, 9.7)]), style: .line(1.8))]
+        case .stopped:
+            [Self.disc, Part(path: CGPath(roundedRect: CGRect(x: 5.3, y: 5.3, width: 5.4, height: 5.4), cornerWidth: 0.9, cornerHeight: 0.9, transform: nil), style: .fill)]
+        case .done: [Self.disc, Part(path: Self.lines([(4.9, 8.4), (7.1, 10.6), (11.2, 5.8)]), style: .line(1.8))]
         case .checking:
-            path.addArc(center: middle, radius: 5.4, startAngle: -0.19, endAngle: -2.49, clockwise: true)
-            line((3.3, 2), (3.3, 4.9), (6.2, 4.9))
-            path.move(to: CGPoint(x: 8 + 5.4 * cos(2.95), y: 8 + 5.4 * sin(2.95)))
-            path.addArc(center: middle, radius: 5.4, startAngle: 2.95, endAngle: 0.65, clockwise: true)
-            line((12.7, 14), (12.7, 11.1), (9.8, 11.1))
+            [Part(path: Self.arc(from: -0.19, to: -2.49, head: [(3.3, 2), (3.3, 4.9), (6.2, 4.9)]), motion: .turn),
+             Part(path: Self.arc(from: 2.95, to: 0.65, head: [(12.7, 14), (12.7, 11.1), (9.8, 11.1)]), tone: Self.light, motion: .turn)]
         case .moving:
-            line((2.4, 8), (10.4, 8)); line((7.2, 4.6), (10.6, 8), (7.2, 11.4))
-        case .metadata:   // a magnet
-            path.move(to: CGPoint(x: 3.3, y: 2.7))
-            path.addLine(to: CGPoint(x: 3.3, y: 8.2))
-            path.addArc(center: CGPoint(x: 8, y: 8.2), radius: 4.7, startAngle: .pi, endAngle: 0, clockwise: true)
-            path.addLine(to: CGPoint(x: 12.7, y: 2.7)); path.addLine(to: CGPoint(x: 9.8, y: 2.7)); path.addLine(to: CGPoint(x: 9.8, y: 8.2))
-            path.addArc(center: CGPoint(x: 8, y: 8.2), radius: 1.8, startAngle: 0, endAngle: .pi, clockwise: false)
-            path.addLine(to: CGPoint(x: 6.2, y: 2.7)); path.closeSubpath()
-            line((3.3, 5.7), (6.2, 5.7)); line((9.8, 5.7), (12.7, 5.7))
-        case .stopped, .error: break
+            [Part(path: Self.lines([(2.4, 8), (10.4, 8)], [(7.2, 4.6), (10.6, 8), (7.2, 11.4)]), motion: .forward),
+             Part(path: Self.lines([(13.5, 3.2), (13.5, 12.8)]), tone: Self.light)]
+        case .metadata: Self.magnet
+        case .error:
+            [Part(path: Self.triangle, style: .fill), Part(path: Self.triangle, style: .line(1.4)),
+             Part(path: Self.lines([(8, 6), (8, 9.8)], [(8, 12), (8, 12.1)]), style: .hole(1.7))]
         }
+    }
+
+    private static let light: CGFloat = 0.45
+    private static var tray: Part { Part(path: lines([(2.8, 14.2), (13.2, 14.2)]), tone: light) }
+    /// Lighter than a light line, because it is so much bigger.
+    private static var disc: Part { Part(path: CGPath(ellipseIn: CGRect(x: 1, y: 1, width: 14, height: 14), transform: nil), style: .fill, tone: 0.32) }
+
+    private static func lines(_ lines: [(CGFloat, CGFloat)]...) -> CGMutablePath {
+        let path = CGMutablePath()
+        for line in lines { path.addLines(between: line.map { CGPoint(x: $0.0, y: $0.1) }) }
         return path
     }
 
-    /// The lines that stay where they are.
-    var stillLines: CGPath {
-        let path = CGMutablePath()
-        if self == .moving { path.addLines(between: [CGPoint(x: 13.5, y: 3.2), CGPoint(x: 13.5, y: 12.8)]) }
+    private static func arc(from start: CGFloat, to end: CGFloat, head: [(CGFloat, CGFloat)]) -> CGPath {
+        let path = lines(head)
+        path.move(to: CGPoint(x: 8 + 5.4 * cos(start), y: 8 + 5.4 * sin(start)))
+        path.addArc(center: CGPoint(x: 8, y: 8), radius: 5.4, startAngle: start, endAngle: end, clockwise: true)
         return path
+    }
+
+    private static var triangle: CGPath {
+        let path = lines([(8, 1.8), (15, 14), (1, 14)])
+        path.closeSubpath()
+        return path
+    }
+
+    /// Drawn upright and then turned, so that the waves come to the poles, which are lighter.
+    private static var magnet: [Part] {
+        var turned = CGAffineTransform(translationX: 8, y: 8).rotated(by: .pi / 4).translatedBy(x: -8, y: -8)
+        // Smaller and further back, to leave room for the waves.
+        var back = turned.translatedBy(x: 1.6, y: 4).scaledBy(x: 0.8, y: 0.8)
+        let body = CGMutablePath()
+        body.move(to: CGPoint(x: 4.5, y: 5.2))
+        body.addLine(to: CGPoint(x: 4.5, y: 9.5))
+        body.addArc(center: CGPoint(x: 8, y: 9.5), radius: 3.5, startAngle: .pi, endAngle: 0, clockwise: true)
+        body.addLine(to: CGPoint(x: 11.5, y: 5.2))
+        let poles = lines([(4.5, 1.9), (4.5, 5.2)], [(11.5, 1.9), (11.5, 5.2)])
+        func wave(_ start: CGPoint, _ top: CGPoint, _ end: CGPoint) -> CGPath {
+            let path = CGMutablePath()
+            path.move(to: start)
+            path.addQuadCurve(to: end, control: top)
+            return path.copy(using: &turned)!
+        }
+        return [
+            Part(path: body.copy(using: &back)!, style: .line(2.8, .butt)),
+            Part(path: poles.copy(using: &back)!, style: .line(2.8, .butt), tone: light),
+            Part(path: wave(CGPoint(x: 4.2, y: 1.4), CGPoint(x: 8, y: -1.6), CGPoint(x: 11.8, y: 1.4)), style: .line(1.4), motion: .wave(delay: 0)),
+            Part(path: wave(CGPoint(x: 6, y: 3.6), CGPoint(x: 8, y: 1.9), CGPoint(x: 10, y: 3.6)), style: .line(1.4), motion: .wave(delay: 0.3))
+        ]
     }
 
     /// Without a colour of its own, so it takes the one it is given, like a system symbol.
-    var image: NSImage { Self.images[self]! }
+    @MainActor var image: NSImage { Self.images[self]! }
 
     @MainActor private static let images = Dictionary(uniqueKeysWithValues: allCases.map { ($0, $0.draw()) })
 
@@ -127,28 +155,23 @@ enum StatusSign: CaseIterable {
         let image = NSImage(size: NSSize(width: 14, height: 14), flipped: true) { rect in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.scaleBy(x: rect.width / Self.side, y: rect.height / Self.side)
-            context.setLineCap(.round)
             context.setLineJoin(.round)
-            context.setLineWidth(Self.lineWidth)
-            switch self {
-            case .stopped:
-                context.addPath(CGPath(roundedRect: CGRect(x: 3.4, y: 3.4, width: 9.2, height: 9.2), cornerWidth: 1.8, cornerHeight: 1.8, transform: nil))
-                context.fillPath()
-            case .error:
-                context.setLineWidth(1.4)
-                context.addLines(between: [CGPoint(x: 8, y: 1.8), CGPoint(x: 15, y: 14), CGPoint(x: 1, y: 14)])
-                context.closePath()
-                context.drawPath(using: .fillStroke)
-                // The mark is a hole.
-                context.setBlendMode(.clear)
-                context.setLineWidth(1.7)
-                context.addLines(between: [CGPoint(x: 8, y: 6), CGPoint(x: 8, y: 9.8)])
-                context.move(to: CGPoint(x: 8, y: 12)); context.addLine(to: CGPoint(x: 8, y: 12.1))
-                context.strokePath()
-            default:
-                context.addPath(lines)
-                context.addPath(stillLines)
-                context.strokePath()
+            for part in parts {
+                context.setAlpha(part.tone)
+                context.addPath(part.path)
+                switch part.style {
+                case .fill: context.fillPath()
+                case .line(let width, let cap):
+                    context.setLineWidth(width)
+                    context.setLineCap(cap)
+                    context.strokePath()
+                case .hole(let width):
+                    context.setBlendMode(.clear)
+                    context.setLineWidth(width)
+                    context.setLineCap(.round)
+                    context.strokePath()
+                    context.setBlendMode(.normal)
+                }
             }
             return true
         }
@@ -167,7 +190,7 @@ private struct MovingSign: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: SignView, context: Context) -> CGSize? { CGSize(width: 14, height: 14) }
 
     final class SignView: NSView {
-        private let moving = CAShapeLayer(), still = CAShapeLayer()
+        private var layers: [(layer: CAShapeLayer, part: StatusSign.Part)] = []
         private var sign: StatusSign?
         private var color = NSColor.labelColor
 
@@ -175,14 +198,6 @@ private struct MovingSign: NSViewRepresentable {
             super.init(frame: frame)
             wantsLayer = true
             layer?.masksToBounds = true
-            for part in [moving, still] {
-                part.fillColor = nil
-                part.lineWidth = StatusSign.lineWidth
-                part.lineCap = .round
-                part.lineJoin = .round
-                part.bounds = CGRect(x: 0, y: 0, width: StatusSign.side, height: StatusSign.side)
-                layer?.addSublayer(part)
-            }
         }
 
         required init?(coder: NSCoder) { fatalError() }
@@ -194,23 +209,32 @@ private struct MovingSign: NSViewRepresentable {
             if color != self.color { self.color = color; tint() }
             guard sign != self.sign else { return }
             self.sign = sign
-            withoutAnimation {
-                moving.path = sign.lines
-                still.path = sign.stillLines
+            layers.forEach { $0.layer.removeFromSuperlayer() }
+            layers = sign.parts.map { part in
+                let shape = CAShapeLayer()
+                shape.path = part.path
+                shape.opacity = Float(part.tone)
+                shape.lineJoin = .round
+                if case .line(let width, let cap) = part.style {
+                    shape.lineWidth = width
+                    shape.lineCap = cap == .butt ? .butt : .round
+                }
+                shape.bounds = CGRect(x: 0, y: 0, width: StatusSign.side, height: StatusSign.side)
+                // In the sign's own points, as are the moves below: the layer around it makes both smaller.
+                shape.position = CGPoint(x: StatusSign.side / 2, y: StatusSign.side / 2)
+                layer?.addSublayer(shape)
+                return (shape, part)
             }
             tint()
             move()
+            needsLayout = true
         }
 
         override func layout() {
             super.layout()
             withoutAnimation {
                 let scale = bounds.width / StatusSign.side
-                for part in [moving, still] {
-                    // In the sign's own points, as are the moves below: the layer around it makes both smaller.
-                    part.position = CGPoint(x: StatusSign.side / 2, y: StatusSign.side / 2)
-                    part.contentsScale = (window?.backingScaleFactor ?? 2) * 2
-                }
+                for (shape, _) in layers { shape.contentsScale = (window?.backingScaleFactor ?? 2) * 2 }
                 layer?.sublayerTransform = CATransform3DMakeScale(scale, scale, 1)
             }
         }
@@ -227,7 +251,11 @@ private struct MovingSign: NSViewRepresentable {
 
         private func tint() {
             effectiveAppearance.performAsCurrentDrawingAppearance {
-                withoutAnimation { for part in [moving, still] { part.strokeColor = color.cgColor } }
+                withoutAnimation {
+                    for (shape, part) in layers {
+                        if case .fill = part.style { shape.fillColor = color.cgColor } else { shape.fillColor = nil; shape.strokeColor = color.cgColor }
+                    }
+                }
             }
         }
 
@@ -238,27 +266,31 @@ private struct MovingSign: NSViewRepresentable {
             CATransaction.commit()
         }
 
-        /// One move every two seconds.
         private func move() {
-            moving.removeAllAnimations()
-            guard let motion = sign?.motion else { return }
-            let animations: [CAAnimation] = switch motion {
-            case .forward: slide
-            case .turn: [turn]
-            case .pulse: [pulse]
-            }
-            let period = 2.0, now = CACurrentMediaTime()
-            for (index, animation) in animations.enumerated() {
-                animation.duration = period
-                animation.repeatCount = .infinity
-                animation.isRemovedOnCompletion = false
-                // The same moment for every row, so that they move together.
-                animation.beginTime = now - now.truncatingRemainder(dividingBy: period)
-                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
-                moving.add(animation, forKey: "move \(index)")
+            let now = CACurrentMediaTime()
+            for (shape, part) in layers {
+                shape.removeAllAnimations()
+                var period = 2.0, delay = 0.0
+                let animations: [CAAnimation]
+                switch part.motion {
+                case nil: continue
+                case .forward: animations = slide
+                case .turn: animations = [turn]
+                case .wave(let later): animations = [wave]; period = 1.6; delay = later
+                }
+                for (index, animation) in animations.enumerated() {
+                    animation.duration = period
+                    animation.repeatCount = .infinity
+                    animation.isRemovedOnCompletion = false
+                    // The same moment for every row, so that they move together. One turn back, so that none has to wait for its start.
+                    animation.beginTime = now - now.truncatingRemainder(dividingBy: period) - period + delay
+                    animation.preferredFrameRateRange = CAFrameRateRange(minimum: 24, maximum: 60, preferred: 30)
+                    shape.add(animation, forKey: "move \(index)")
+                }
             }
         }
 
+        /// Out to the wall, and in again from the other side.
         private var slide: [CAAnimation] {
             let place = CAKeyframeAnimation(keyPath: "transform.translation.x"), fade = CAKeyframeAnimation(keyPath: "opacity")
             place.values = [0, 3, -8, 0, 0]
@@ -277,11 +309,12 @@ private struct MovingSign: NSViewRepresentable {
             return turn
         }
 
-        private var pulse: CAAnimation {
-            let pulse = CAKeyframeAnimation(keyPath: "opacity")
-            pulse.values = [1, 0.3, 1]
-            pulse.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 2)
-            return pulse
+        private var wave: CAAnimation {
+            let wave = CAKeyframeAnimation(keyPath: "opacity")
+            wave.values = [0.15, 1, 0.15, 0.15]
+            wave.keyTimes = [0, 0.3, 0.7, 1]
+            wave.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3)
+            return wave
         }
     }
 }
