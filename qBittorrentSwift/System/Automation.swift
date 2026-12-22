@@ -32,6 +32,9 @@ enum WhenDone: String, CaseIterable, Identifiable {
 
     @MainActor
     func perform() {
+        // An open dialog, also the clock's own while it closes, keeps an app from quitting, and
+        // that would stop the shutdown too. Nobody is there to close it.
+        if self == .quit || self == .shutDown { NSApp.windows.forEach { $0.preventsApplicationTerminationWhenModal = false } }
         switch self {
         case .nothing: break
         case .quit: NSApp.terminate(nil)
