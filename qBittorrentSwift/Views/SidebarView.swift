@@ -6,7 +6,6 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             ServerPicker()
             SidebarList()
-            NewCategoryButton()
         }
     }
 }
@@ -26,6 +25,8 @@ private struct SidebarList: View {
 
     /// The feeds and their rules belong to this Mac.
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
+    private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != .tagAll }
+    private var showsTrackers: Bool { !trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
 
     var body: some View {
@@ -48,7 +49,7 @@ private struct SidebarList: View {
                 }
             }
 
-            Section("Categories", isExpanded: $isCategoriesExpanded) {
+            Section(isExpanded: $isCategoriesExpanded) {
                 row("folder", "All", .categoryAll)
                 row("folder", "Uncategorized", .uncategorized)
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
@@ -63,11 +64,13 @@ private struct SidebarList: View {
                         .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, category.name) }
                         .contextMenu { SidebarMenu(model: model, selection: .category(category.name), nestsCategories: nestsCategories, setCategoryPath: setCategoryPath).labelStyle(.titleAndIcon) }
                 }
+            } header: {
+                AddingHeader(title: "Categories", help: "New Category…") { model.ask(.newCategory(for: [])) }
             }
 
             // A chosen tag can disappear, on a server for example. Its section stays, to choose another.
-            if !model.tagNames.isEmpty || model.sidebar.tag != .tagAll {
-                Section("Tags", isExpanded: $isTagsExpanded) {
+            if showsTags {
+                Section(isExpanded: $isTagsExpanded) {
                     row("tag", "All", .tagAll)
                     row("tag.slash", "Untagged", .untagged)
                     ForEach(model.tagNames, id: \.self) { tag in
@@ -80,10 +83,12 @@ private struct SidebarList: View {
                             }
                             .contextMenu { SidebarMenu(model: model, selection: .tag(tag)).labelStyle(.titleAndIcon) }
                     }
+                } header: {
+                    AddingHeader(title: "Tags", help: "New Tag…") { model.ask(.newTag) }
                 }
             }
 
-            if !trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll {
+            if showsTrackers {
                 Section("Trackers", isExpanded: $isTrackersExpanded) {
                     row("antenna.radiowaves.left.and.right", "All", .trackerAll)
                     row("antenna.radiowaves.left.and.right.slash", "Without Trackers", .trackerless)
@@ -98,6 +103,7 @@ private struct SidebarList: View {
             }
         }
         .listStyle(.sidebar)
+        .background(SidebarInput(count: order.count, choose: choose, move: move))
         .onAppear { shown = model.sidebar.rows }
         // For the changes that come from elsewhere, like a removed category or Show All Torrents.
         .onChange(of: model.sidebar.rows) { showChoices() }
@@ -107,31 +113,39 @@ private struct SidebarList: View {
         RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { shown = model.sidebar.rows } }
     }
 
-    /// The list only knows one selection for all its sections, so every change goes through
-    /// `SidebarState`, which keeps the choice of the other sections.
+    private func choose(_ index: Int, isCommandClick: Bool) {
+        let row = order[index]
+        if isCommandClick, model.sidebar.rows.contains(row) { model.sidebar.clear(row) } else { model.sidebar.choose(row) }
+        shown = model.sidebar.rows
+    }
+
+    private func move(_ step: Int) -> Int? {
+        let before = model.sidebar.rows
+        model.sidebar.move(by: step, in: order)
+        shown = model.sidebar.rows
+        return model.sidebar.rows.subtracting(before).first.flatMap(order.firstIndex)
+    }
+
+    /// Clicks and arrow keys go through `SidebarInput`. This is for the other ways to choose a row,
+    /// like VoiceOver or typing its name. Then the list has selected one row, and gets the full set.
     private var selection: Binding<Set<SidebarSelection>> {
         Binding(get: { shown }, set: { selected in
-            let event = NSApp.currentEvent
-            switch event?.type == .keyDown ? event?.specialKey : nil {
-            case .downArrow: model.sidebar.move(by: 1, in: order)
-            case .upArrow: model.sidebar.move(by: -1, in: order)
-            default: model.sidebar.apply(selected, isCommandClick: event?.modifierFlags.contains(.command) == true)
-            }
-            // The list ignores another answer while it handles a click, so it gets the full set after it.
+            model.sidebar.apply(selected, isCommandClick: false)
+            // The list ignores another answer while it handles this one.
             shown = selected
             showChoices()
         })
     }
 
-    /// Every row that can be reached with the arrow keys, from top to bottom.
+    /// Every row of the open sections, from top to bottom.
     private var order: [SidebarSelection] {
         var rows: [SidebarSelection] = []
         if showsSearch { rows.append(.search) }
         if showsFeeds { rows.append(.rss) }
         if isStatusExpanded { rows += StatusFilter.allCases.map { .status($0) } }
         if isCategoriesExpanded { rows += [.categoryAll, .uncategorized] + model.categories.map { .category($0.name) } }
-        if isTagsExpanded { rows += [.tagAll, .untagged] + model.tagNames.map { .tag($0) } }
-        if isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + trackerHosts.map { .tracker($0) } }
+        if showsTags, isTagsExpanded { rows += [.tagAll, .untagged] + model.tagNames.map { .tag($0) } }
+        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + trackerHosts.map { .tracker($0) } }
         return rows
     }
 
@@ -176,24 +190,23 @@ private struct SidebarList: View {
     }
 }
 
-private struct NewCategoryButton: View {
-    @Environment(AppModel.self) private var model
+/// A section's title with a button to add something to it.
+private struct AddingHeader: View {
+    let title: String
+    let help: String
+    let add: () -> Void
 
     var body: some View {
-        Menu {
-            Button("New Category…", systemImage: "folder.badge.plus") { model.ask(.newCategory(for: [])) }
-            Button("New Tag…", systemImage: "tag") { model.ask(.newTag) }
-        } label: {
-            Label("New Category", systemImage: "plus.circle")
-        } primaryAction: {
-            model.ask(.newCategory(for: []))
+        HStack {
+            Text(title)
+            Spacer()
+            Button(help, systemImage: "plus", action: add)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .help(help)
+                // Above the numbers of the rows.
+                .padding(.trailing, 12)
         }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
     }
 }
 

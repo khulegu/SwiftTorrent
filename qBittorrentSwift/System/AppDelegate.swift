@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SiriMenuItem.keepOut()
         RightClickSelection.start()
         SoftSidebarSelection.start()
+        ColumnAutoFit.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) { Updates.shared.start() }
