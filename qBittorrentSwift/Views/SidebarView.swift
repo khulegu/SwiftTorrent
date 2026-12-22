@@ -44,7 +44,7 @@ private struct SidebarList: View {
                     SidebarRow(symbol: filter.symbol, label: filter.label)
                         .badge(model.count(for: filter))
                         .tag(SidebarSelection.status(filter))
-                        .contextMenu { GroupActions(model: model, selection: .status(filter)) }
+                        .contextMenu { SidebarMenu(model: model, selection: .status(filter)).labelStyle(.titleAndIcon) }
                 }
             }
 
@@ -61,18 +61,7 @@ private struct SidebarList: View {
                         .help(model.engine.categoryPath(category.name) ?? category.name)
                         .tag(SidebarSelection.category(category.name))
                         .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, category.name) }
-                        .contextMenu {
-                            if nestsCategories { Button("New Subcategory…") { model.ask(.newSubcategory(of: category.name)) } }
-                            Button("Set Save Path…") { setCategoryPath(category.name) }
-                            if model.categoryPath(category.name) != nil {
-                                Button("Clear Save Path") { model.setCategoryPath(category.name, path: "") }
-                            }
-                            Divider()
-                            Button("Remove Category", role: .destructive) { model.deleteCategory(category.name) }
-                            Button("Remove Unused Categories", role: .destructive) { model.deleteUnusedCategories() }
-                            Divider()
-                            GroupActions(model: model, selection: .category(category.name))
-                        }
+                        .contextMenu { SidebarMenu(model: model, selection: .category(category.name), nestsCategories: nestsCategories, setCategoryPath: setCategoryPath).labelStyle(.titleAndIcon) }
                 }
             }
 
@@ -89,13 +78,7 @@ private struct SidebarList: View {
                                 model.toggleTag(tag, on: Set(items.map(\.id)), enabled: true)
                                 return true
                             }
-                            .contextMenu {
-                                Button("New Tag…") { model.ask(.newTag) }
-                                Button("Remove Tag", role: .destructive) { model.deleteTag(tag) }
-                                Button("Remove Unused Tags", role: .destructive) { model.deleteUnusedTags() }
-                                Divider()
-                                GroupActions(model: model, selection: .tag(tag))
-                            }
+                            .contextMenu { SidebarMenu(model: model, selection: .tag(tag)).labelStyle(.titleAndIcon) }
                     }
                 }
             }
@@ -109,11 +92,7 @@ private struct SidebarList: View {
                         SidebarRow(symbol: "antenna.radiowaves.left.and.right", label: host)
                             .badge(model.torrents.count { model.matches($0, .tracker(host)) })
                             .tag(SidebarSelection.tracker(host))
-                            .contextMenu {
-                                Button("Remove Tracker from All Torrents", role: .destructive) { model.removeTracker(host: host) }
-                                Divider()
-                                GroupActions(model: model, selection: .tracker(host))
-                            }
+                            .contextMenu { SidebarMenu(model: model, selection: .tracker(host)).labelStyle(.titleAndIcon) }
                     }
                 }
             }
@@ -160,7 +139,7 @@ private struct SidebarList: View {
         SidebarRow(symbol: symbol, label: label)
             .badge(model.torrents.count { model.matches($0, selection) })
             .tag(selection)
-            .contextMenu { GroupActions(model: model, selection: selection) }
+            .contextMenu { SidebarMenu(model: model, selection: selection).labelStyle(.titleAndIcon) }
     }
 
     private func assign(_ items: [TorrentDrag], _ category: String) -> Bool {
@@ -197,25 +176,13 @@ private struct SidebarList: View {
     }
 }
 
-/// Acts on every torrent in a sidebar row.
-private struct GroupActions: View {
-    let model: AppModel
-    let selection: SidebarSelection
-
-    var body: some View {
-        Button("Start Torrents") { model.start(model.torrents(in: selection)) }
-        Button("Stop Torrents") { model.stop(model.torrents(in: selection)) }
-        Button("Remove Torrents…", role: .destructive) { model.requestRemoval(model.torrents(in: selection)) }
-    }
-}
-
 private struct NewCategoryButton: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         Menu {
-            Button("New Category…") { model.ask(.newCategory(for: [])) }
-            Button("New Tag…") { model.ask(.newTag) }
+            Button("New Category…", systemImage: "folder.badge.plus") { model.ask(.newCategory(for: [])) }
+            Button("New Tag…", systemImage: "tag") { model.ask(.newTag) }
         } label: {
             Label("New Category", systemImage: "plus.circle")
         } primaryAction: {

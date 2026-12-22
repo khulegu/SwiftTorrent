@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Choose a light or dark appearance, or the one of your Mac: Settings > Behavior.
+- Shorter context menus with icons: what you do often is on top, the rest is in Options and More.
+  "Ask Siri" is gone from them.
 - SwiftTorrent looks for new versions and installs them.
 - The About window shows the licenses of what the app is built with.
 

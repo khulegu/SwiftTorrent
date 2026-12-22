@@ -9,13 +9,19 @@ struct HTTPSourcesTabView: View {
         List(torrent.webSeeds, id: \.self, selection: $selection) { Text($0).lineLimit(1).truncationMode(.middle) }
             .listStyle(.inset(alternatesRowBackgrounds: true))
             .contextMenu(forSelectionType: String.self) { urls in
-                Button("Add HTTP Sources…") { model.ask(.addWebSeeds(to: torrent.id)) }
-                if !urls.isEmpty {
-                    Divider()
-                    if urls.count == 1 { Button("Edit…") { model.ask(.editWebSeed(torrent.id, url: urls.first!)) } }
-                    Button("Copy") { AppModel.copy(urls.sorted().joined(separator: "\n")) }
-                    Button("Remove", role: .destructive) { model.engine.removeWebSeeds(torrent.id, urls: Array(urls)) }
+                Group {
+                    if !urls.isEmpty {
+                        Button(urls.count > 1 ? "Copy Addresses" : "Copy Address", systemImage: "doc.on.doc") { AppModel.copy(urls.sorted().joined(separator: "\n")) }
+                        if urls.count == 1 { Button("Edit Address…", systemImage: "pencil") { model.ask(.editWebSeed(torrent.id, url: urls.first!)) } }
+                        Divider()
+                    }
+                    Button("Add HTTP Sources…", systemImage: "plus") { model.ask(.addWebSeeds(to: torrent.id)) }
+                    if !urls.isEmpty {
+                        Divider()
+                        Button(urls.count > 1 ? "Remove \(urls.count) HTTP Sources" : "Remove HTTP Source", systemImage: "trash", role: .destructive) { model.engine.removeWebSeeds(torrent.id, urls: Array(urls)) }
+                    }
                 }
+                .labelStyle(.titleAndIcon)
             }
             .overlay {
                 if torrent.webSeeds.isEmpty {

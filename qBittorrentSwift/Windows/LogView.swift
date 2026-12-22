@@ -21,8 +21,11 @@ struct LogView: View {
             }
         }
         .contextMenu(forSelectionType: LogEntry.ID.self) { ids in
-            Button("Copy") { copy(ids) }.disabled(ids.isEmpty)
-            Button("Clear") { model.logStore.clear() }
+            Group {
+                if !ids.isEmpty { Button("Copy", systemImage: "doc.on.doc") { AppModel.copy(text(ids)) } }
+                if !entries.isEmpty { Button("Clear Log", systemImage: "trash", role: .destructive) { model.logStore.clear() } }
+            }
+            .labelStyle(.titleAndIcon)
         }
         .onCopyCommand { [NSItemProvider(object: text(selection) as NSString)] }
         .overlay { if entries.isEmpty { ContentUnavailableView(showsPeers ? "No Blocked Peers" : "Nothing Logged", systemImage: "text.alignleft") } }
@@ -46,5 +49,4 @@ struct LogView: View {
     private func text(_ ids: Set<LogEntry.ID>) -> String {
         entries.filter { ids.contains($0.id) }.map { "\($0.date.formatted(.iso8601)) \($0.message)" }.joined(separator: "\n")
     }
-    private func copy(_ ids: Set<LogEntry.ID>) { AppModel.copy(text(ids)) }
 }

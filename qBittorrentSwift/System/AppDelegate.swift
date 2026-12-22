@@ -3,6 +3,11 @@ import AppKit
 /// The few things SwiftUI has no scene or modifier for.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        Appearance.applyStored()   // before the first window shows, or it flashes in the other colours
+        SiriMenuItem.keepOut()
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) { Updates.shared.start() }
 
     /// Transfers go on without a window, so closing it must not quit.

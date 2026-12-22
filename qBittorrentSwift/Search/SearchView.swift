@@ -119,13 +119,21 @@ private struct SearchResults: View {
             }
             .tableStyle(.inset(alternatesRowBackgrounds: true))
             .contextMenu(forSelectionType: SearchResult.ID.self) { ids in
-                let chosen = job.results.filter { ids.contains($0.id) }
-                Button("Download") { download(ids) }
-                Button("Open Page") { chosen.compactMap { URL(string: $0.page) }.forEach(RSSView.openPage) }.disabled(chosen.allSatisfy { $0.page.isEmpty })
-                Divider()
-                Button("Copy Name") { AppModel.copy(chosen.map(\.name).joined(separator: "\n")) }
-                Button("Copy Link") { AppModel.copy(chosen.map(\.link).joined(separator: "\n")) }
-                Button("Copy Page Address") { AppModel.copy(chosen.map(\.page).joined(separator: "\n")) }
+                Group {
+                    let chosen = job.results.filter { ids.contains($0.id) }
+                    if !chosen.isEmpty {
+                        let hasPage = chosen.contains { !$0.page.isEmpty }
+                        Button(chosen.count > 1 ? "Download \(chosen.count) Torrents" : "Download Torrent", systemImage: "arrow.down.circle") { download(ids) }
+                        if hasPage { Button("Open Page", systemImage: "safari") { chosen.compactMap { URL(string: $0.page) }.forEach(RSSView.openPage) } }
+                        Divider()
+                        Menu("Copy", systemImage: "doc.on.doc") {
+                            Button("Name") { AppModel.copy(chosen.map(\.name).joined(separator: "\n")) }
+                            Button("Link") { AppModel.copy(chosen.map(\.link).joined(separator: "\n")) }
+                            if hasPage { Button("Page Address") { AppModel.copy(chosen.map(\.page).filter { !$0.isEmpty }.joined(separator: "\n")) } }
+                        }
+                    }
+                }
+                .labelStyle(.titleAndIcon)
             } primaryAction: { download($0) }
             .overlay { if rows.isEmpty { Text(job.state == .running ? "Searching…" : "Nothing found").foregroundStyle(.secondary) } }
         }
@@ -175,7 +183,7 @@ private struct PluginsSheet: View {
                 TableColumn("Site", value: \.url)
             }
             .contextMenu(forSelectionType: String.self) { ids in
-                if let id = ids.first { Button("Remove Plugin", role: .destructive) { store.remove(id) } }
+                if let id = ids.first { Button("Remove Plugin", systemImage: "trash", role: .destructive) { store.remove(id) }.labelStyle(.titleAndIcon) }
             }
             .overlay { if store.plugins.isEmpty { Text("No plugins yet").foregroundStyle(.secondary) } }
             if let problem { Text(problem).foregroundStyle(QB.error).font(.callout).lineLimit(4) }

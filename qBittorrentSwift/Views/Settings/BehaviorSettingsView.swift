@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BehaviorSettingsView: View {
+    @AppStorage(Appearance.key) private var appearance = Appearance.system
     @AppStorage("confirmOnDelete") private var confirmOnDelete = true
     @AppStorage("trashFilesAtFirst") private var trashFilesAtFirst = false
     @AppStorage("alternatingRows") private var alternatingRows = true
@@ -19,6 +20,13 @@ struct BehaviorSettingsView: View {
 
     var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    ForEach(Appearance.allCases) { Text($0.label).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: appearance) { appearance.apply() }
+            }
             Section("Transfer List") {
                 Toggle("Confirm when removing torrents", isOn: $confirmOnDelete)
                 Toggle("Tick \u{201C}Also move the files to the Trash\u{201D} at first", isOn: $trashFilesAtFirst)

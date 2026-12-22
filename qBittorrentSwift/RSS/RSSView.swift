@@ -87,12 +87,15 @@ struct RSSView: View {
                 .badge(node.feed?.unread ?? 0)
                 .help(node.feed.map { $0.error ?? $0.url } ?? node.name)
                 .tag(node.id)
-                .contextMenu { menu(for: node) }
+                .contextMenu { menu(for: node).labelStyle(.titleAndIcon) }
             }
         }
         .contextMenu {
-            Button("Add Feed…") { ask(.addFeed(""), "") }
-            Button("New Folder…") { ask(.addFolder(""), "") }
+            Group {
+                Button("Add Feed…", systemImage: "plus") { ask(.addFeed(""), "") }
+                Button("New Folder…", systemImage: "folder.badge.plus") { ask(.addFolder(""), "") }
+            }
+            .labelStyle(.titleAndIcon)
         }
         .onChange(of: selection) { articleSelection = [] }
     }
@@ -100,26 +103,29 @@ struct RSSView: View {
     @ViewBuilder
     private func menu(for node: Node) -> some View {
         if let feed = node.feed {
-            Button("Refresh") { store.refresh([feed.id]) }
-            Button("Mark All as Read") { store.markAllRead([feed.id]) }
+            Button("Refresh", systemImage: "arrow.clockwise") { store.refresh([feed.id]) }
+            if feed.unread > 0 { Button("Mark All as Read", systemImage: "checkmark.circle") { store.markAllRead([feed.id]) } }
             Divider()
-            Button("Rename…") { ask(.rename(feed.id), feed.name) }
-            Button("Change Address…") { ask(.address(feed.id), feed.url) }
-            Button("Copy Address") { AppModel.copy(feed.url) }
-            Menu("Move To") {
-                Button("Top Level") { store.moveFeed(feed.id, to: "") }
-                ForEach(store.folders, id: \.self) { folder in
-                    Button(folder.replacingOccurrences(of: "\\", with: " ▸ ")) { store.moveFeed(feed.id, to: folder) }
+            Button("Rename…", systemImage: "pencil") { ask(.rename(feed.id), feed.name) }
+            Button("Change Address…", systemImage: "link") { ask(.address(feed.id), feed.url) }
+            Button("Copy Address", systemImage: "doc.on.doc") { AppModel.copy(feed.url) }
+            if !store.folders.isEmpty {
+                Menu("Move To", systemImage: "folder") {
+                    Toggle("Top Level", isOn: Binding(get: { feed.folder.isEmpty }, set: { _ in store.moveFeed(feed.id, to: "") }))
+                    ForEach(store.folders, id: \.self) { folder in
+                        Toggle(folder.replacingOccurrences(of: "\\", with: " ▸ "),
+                               isOn: Binding(get: { feed.folder == folder }, set: { _ in store.moveFeed(feed.id, to: folder) }))
+                    }
                 }
             }
             Divider()
-            Button("Remove Feed", role: .destructive) { store.removeFeeds([feed.id]) }
+            Button("Remove Feed", systemImage: "trash", role: .destructive) { store.removeFeeds([feed.id]) }
         } else {
             let path = String(node.id.dropFirst("folder:".count))
-            Button("Add Feed…") { ask(.addFeed(path), "") }
-            Button("New Folder…") { ask(.addFolder(path), "") }
+            Button("Add Feed…", systemImage: "plus") { ask(.addFeed(path), "") }
+            Button("New Folder…", systemImage: "folder.badge.plus") { ask(.addFolder(path), "") }
             Divider()
-            Button("Remove Folder and Its Feeds", role: .destructive) { store.removeFolder(path) }
+            Button("Remove Folder and Its Feeds", systemImage: "trash", role: .destructive) { store.removeFolder(path) }
         }
     }
 
@@ -167,13 +173,19 @@ struct RSSView: View {
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .contextMenu(forSelectionType: RSSArticle.ID.self) { ids in
-            let chosen = rows.filter { ids.contains($0.id) }
-            Button("Download Torrent") { chosen.forEach { download($0.article) } }.disabled(chosen.isEmpty)
-            Button("Open Page") { chosen.compactMap { URL(string: $0.article.link) }.forEach(Self.openPage) }
-                .disabled(chosen.allSatisfy { $0.article.link.isEmpty })
-            Divider()
-            Button("Mark as Read") { mark(chosen, read: true) }
-            Button("Mark as Unread") { mark(chosen, read: false) }
+            Group {
+                let chosen = rows.filter { ids.contains($0.id) }
+                if !chosen.isEmpty {
+                    Button(chosen.count > 1 ? "Download \(chosen.count) Torrents" : "Download Torrent", systemImage: "arrow.down.circle") { chosen.forEach { download($0.article) } }
+                    if chosen.contains(where: { !$0.article.link.isEmpty }) {
+                        Button("Open Page", systemImage: "safari") { chosen.compactMap { URL(string: $0.article.link) }.forEach(Self.openPage) }
+                    }
+                    Divider()
+                    if chosen.contains(where: { !$0.article.isRead }) { Button("Mark as Read", systemImage: "checkmark.circle") { mark(chosen, read: true) } }
+                    if chosen.contains(where: \.article.isRead) { Button("Mark as Unread", systemImage: "circle") { mark(chosen, read: false) } }
+                }
+            }
+            .labelStyle(.titleAndIcon)
         } primaryAction: { ids in
             rows.filter { ids.contains($0.id) }.forEach { download($0.article) }
         }

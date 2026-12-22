@@ -27,20 +27,26 @@ struct TrackersTabView: View {
         .tableStyle(.bordered(alternatesRowBackgrounds: true))
         .compactTable(growing: "URL")
         .contextMenu(forSelectionType: TrackerInfo.ID.self) { ids in
-            let urls = editable(ids)
-            Button("Add Trackers…") { model.ask(.addTracker(to: torrent.id)) }
-            Button("Edit All…") { model.ask(.editTrackers(torrent.id)) }
-            Button("Reannounce to All") { model.forceReannounce(torrent.id) }
-            if !urls.isEmpty {
-                Divider()
-                if urls.count == 1 { Button("Edit Address…") { model.ask(.editTracker(torrent.id, url: urls[0])) } }
-                Button(urls.count > 1 ? "Reannounce to These" : "Reannounce to This One") { model.engine.reannounce(torrent.id, trackers: urls) }
-                Button(urls.count > 1 ? "Copy Addresses" : "Copy Address") { AppModel.copy(urls.joined(separator: "\n")) }
-                Divider()
-                Button(urls.count > 1 ? "Remove \(urls.count) Trackers" : "Remove Tracker", role: .destructive) {
-                    model.removeTrackers(torrent.id, urls: urls)
+            Group {
+                let urls = editable(ids)
+                if !urls.isEmpty {
+                    Button(urls.count > 1 ? "Reannounce to These" : "Reannounce to This One", systemImage: "antenna.radiowaves.left.and.right") { model.engine.reannounce(torrent.id, trackers: urls) }
+                    Button(urls.count > 1 ? "Copy Addresses" : "Copy Address", systemImage: "doc.on.doc") { AppModel.copy(urls.joined(separator: "\n")) }
+                    if urls.count == 1 { Button("Edit Address…", systemImage: "pencil") { model.ask(.editTracker(torrent.id, url: urls[0])) } }
+                    Divider()
+                } else {
+                    Button("Reannounce to All", systemImage: "antenna.radiowaves.left.and.right") { model.forceReannounce(torrent.id) }
+                }
+                Button("Add Trackers…", systemImage: "plus") { model.ask(.addTracker(to: torrent.id)) }
+                Button("Edit All…", systemImage: "list.bullet") { model.ask(.editTrackers(torrent.id)) }
+                if !urls.isEmpty {
+                    Divider()
+                    Button(urls.count > 1 ? "Remove \(urls.count) Trackers" : "Remove Tracker", systemImage: "trash", role: .destructive) {
+                        model.removeTrackers(torrent.id, urls: urls)
+                    }
                 }
             }
+            .labelStyle(.titleAndIcon)
         }
         .onDeleteCommand {
             let urls = editable(selection)

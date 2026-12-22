@@ -73,7 +73,7 @@ struct ContentTabView: View {
             .tableStyle(.bordered(alternatesRowBackgrounds: true))
             .compactTable(growing: "Name")
             .contextMenu(forSelectionType: TorrentFile.ID.self) { ids in
-                contextMenu(for: ids)
+                contextMenu(for: ids).labelStyle(.titleAndIcon)
             } primaryAction: { ids in
                 if !model.isRemote, let file = ids.first.flatMap(find) { open(file, reveal: false) }
             }
@@ -96,24 +96,27 @@ struct ContentTabView: View {
 
     @ViewBuilder
     private func contextMenu(for ids: Set<TorrentFile.ID>) -> some View {
-        let targets = ids.isEmpty ? selection : ids
-        if let single = targets.count == 1 ? find(targets.first!) : nil {
-            if !model.isRemote {
-                Button("Open") { open(single, reveal: false) }
-                Button("Quick Look") { _ = preview(single) }
-                Button("Show in Finder") { open(single, reveal: true) }
+        let files = ids.compactMap(find)
+        if files.count == 1, let file = files.first {
+            if isOnThisMac(file) {
+                Button("Open", systemImage: "arrow.up.forward.app") { open(file, reveal: false) }
+                Button("Quick Look", systemImage: "eye") { _ = preview(file) }
+                Button("Show in Finder", systemImage: Symbols.finder) { open(file, reveal: true) }
+                Divider()
             }
-            Button("Rename…") { renameText = single.name; renaming = single }
-            Button("Copy Path") { AppModel.copy(model.filePath(single) ?? "") }
-            Divider()
+            Button("Rename…", systemImage: "pencil") { renameText = file.name; renaming = file }
+            Button("Copy Path", systemImage: "doc.on.doc") { AppModel.copy(model.filePath(file) ?? "") }
         }
-        Menu("Priority") {
-            Button("Do not download") { setPriority(targets, .skip) }
-            Button("Normal") { setPriority(targets, .normal) }
-            Button("High") { setPriority(targets, .high) }
-            Button("Maximum") { setPriority(targets, .maximal) }
-            Divider()
-            Button("By Order in the List") { prioritizeInOrder(targets) }.disabled(targets.count < 2)
+        if !files.isEmpty {
+            Menu("Priority", systemImage: "arrow.up.arrow.down") {
+                ForEach(FilePriority.allCases) { priority in
+                    Toggle(priority.rawValue, isOn: Binding(get: { files.allSatisfy { $0.priority == priority } }, set: { _ in setPriority(ids, priority) }))
+                }
+                if files.count > 1 {
+                    Divider()
+                    Button("By Order in the List") { prioritizeInOrder(ids) }
+                }
+            }
         }
     }
 
@@ -130,9 +133,14 @@ struct ContentTabView: View {
     }
 
     private func preview(_ file: TorrentFile) -> Bool {
-        guard !model.isRemote, let path = model.filePath(file), FileManager.default.fileExists(atPath: path) else { return false }
+        guard isOnThisMac(file), let path = model.filePath(file) else { return false }
         previewed = URL(fileURLWithPath: path)
         return true
+    }
+
+    /// A file that hasn't begun, or is on a server, can't be opened.
+    private func isOnThisMac(_ file: TorrentFile) -> Bool {
+        !model.isRemote && model.filePath(file).map(FileManager.default.fileExists) == true
     }
 
     private func open(_ file: TorrentFile, reveal: Bool) {

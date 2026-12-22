@@ -51,16 +51,21 @@ struct PeersTabView: View {
             .tableStyle(.bordered(alternatesRowBackgrounds: true))
             .compactTable(growing: "Client")
             .contextMenu(forSelectionType: Peer.ID.self) { addresses in
-                Button("Add Peers…") { model.ask(.addPeers(to: torrent.id)) }
-                if !addresses.isEmpty {
-                    Divider()
-                    Button(addresses.count > 1 ? "Copy Addresses" : "Copy Address") {
-                        AppModel.copy(addresses.sorted().joined(separator: "\n"))
+                Group {
+                    if !addresses.isEmpty {
+                        Button(addresses.count > 1 ? "Copy Addresses" : "Copy Address", systemImage: "doc.on.doc") {
+                            AppModel.copy(addresses.sorted().joined(separator: "\n"))
+                        }
                     }
-                    Button(addresses.count > 1 ? "Ban Peers" : "Ban Peer", role: .destructive) {
-                        model.banPeers(torrent.peers.filter { addresses.contains($0.id) })
+                    Button("Add Peers…", systemImage: "plus") { model.ask(.addPeers(to: torrent.id)) }
+                    if !addresses.isEmpty {
+                        Divider()
+                        Button(addresses.count > 1 ? "Ban \(addresses.count) Peers" : "Ban Peer", systemImage: "nosign", role: .destructive) {
+                            model.banPeers(torrent.peers.filter { addresses.contains($0.id) })
+                        }
                     }
                 }
+                .labelStyle(.titleAndIcon)
             }
         }
     }

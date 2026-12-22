@@ -15,12 +15,15 @@ struct TorrentTableView: View {
     var body: some View {
         table
             .contextMenu(forSelectionType: Torrent.ID.self) { ids in
-                if ids.isEmpty {
-                    Button("Open Torrent File…") { model.chooseTorrentFiles() }
-                    Button("Add Torrent Link…") { model.addLink() }
-                } else {
-                    TorrentActions(model: model, summary: model.summary(of: ids))
+                Group {
+                    if ids.isEmpty {
+                        Button("Open Torrent File…", systemImage: "doc.badge.plus") { model.chooseTorrentFiles() }
+                        Button("Add Torrent Link…", systemImage: "link") { model.addLink() }
+                    } else {
+                        TorrentActions(model: model, summary: model.summary(of: ids))
+                    }
                 }
+                .labelStyle(.titleAndIcon)
             } primaryAction: { ids in
                 if let id = model.summary(of: ids).primary { handleDoubleClick(id) }
             }

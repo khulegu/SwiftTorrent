@@ -32,7 +32,7 @@ struct MainToolbar: CustomizableToolbarContent {
                 .disabled(selection.isEmpty)
         }
         ToolbarItem(id: "finder") {
-            Button("Show in Finder", systemImage: "folder") { if let id = selection.primary { model.showInFinder(id) } }
+            Button("Show in Finder", systemImage: Symbols.finder) { if let id = selection.primary { model.showInFinder(id) } }
                 .help("Show the selected torrent in Finder")
                 .disabled(selection.isEmpty || model.isRemote)
         }
