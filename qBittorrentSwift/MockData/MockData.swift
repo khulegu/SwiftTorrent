@@ -4,7 +4,7 @@ import Foundation
 /// that returns the same models is the whole job of wiring up the backend later.
 enum MockData {
     static func make() -> (torrents: [Torrent], speedHistory: [SpeedSample]) {
-        let torrents = [rickAndMorty(), ubuntu(), debian()].map { torrent in
+        let torrents = ([rickAndMorty(), ubuntu(), debian()] + others()).map { torrent in
             var torrent = torrent
             torrent.pieceMap = pieceMap(progress: torrent.progress)
             torrent.availability = torrent.progress >= 1 ? 0 : 6.42
@@ -102,6 +102,35 @@ enum MockData {
             peers: [],
             downloaded: 2_542_620_638,
             uploaded: 305_114_476
+        )
+    }
+
+    /// One for each state that the three above don't have, added on different days.
+    private static func others() -> [Torrent] {
+        [
+            other("Cosmos.Laundromat.2015.1080p.BluRay.x264", .stalledDownloading, 2_362_232_012, 0.09, days: 1, category: "Movies"),
+            other("blender-4.3-benchmark-scenes", .queuedDownload, 15_891_378_995, 0, days: 3, category: "Software"),
+            other("Agent 327, Operation Barbershop", .downloadingMetadata, 0, 0, days: 0, category: "Movies"),
+            other("Pioneer.One.S01.COMPLETE.720p.x264-VODO", .error, 4_509_715_660, 0.61, days: 12, category: "TV Shows"),
+            other("archlinux-2026.12.01-x86_64.iso", .stalledUploading, 1_288_490_188, 1, days: 22),
+            other("libreoffice-25.2-macos.dmg", .queuedUpload, 322_122_547, 1, days: 40, category: "Software"),
+            other("nixos-26.05-graphical-x86_64.iso", .checking, 3_328_599_654, 0.47, days: 75),
+            other("gimp-3.0-user-manual", .moving, 214_748_364, 1, days: 120, category: "Software"),
+            other("Elephants.Dream.2006.1080p", .completed, 858_993_459, 1, days: 500, category: "Movies"),
+            other("Caminandes.S01.1080p.WEB", .pausedUpload, 536_870_912, 1, days: 900, category: "TV Shows")
+        ]
+    }
+
+    private static func other(_ name: String, _ state: TorrentState, _ size: Int64, _ progress: Double, days: Double, category: String = "") -> Torrent {
+        Torrent(
+            name: name, size: size, progress: progress, state: state,
+            seedsConnected: 0, seedsTotal: 40 + Int(days), peersConnected: state == .downloadingMetadata ? 2 : 0, peersTotal: 7,
+            downloadSpeed: 0, uploadSpeed: 0, eta: nil, ratio: progress * days / 40,
+            category: category, tags: [], addedOn: Date(timeIntervalSinceNow: -days * 86_400), completedOn: nil,
+            savePath: "/Users/me/Downloads",
+            files: [TorrentFile(name: name, size: size, progress: progress, priority: .normal, isDirectory: false, children: nil, isSelected: true)],
+            trackers: defaultTrackers(seeds: 40, leeches: 7), peers: [],
+            downloaded: Int64(Double(size) * progress), uploaded: 0
         )
     }
 

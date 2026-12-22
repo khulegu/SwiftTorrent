@@ -47,18 +47,19 @@ enum StatusFilter: String, CaseIterable, Identifiable {
         }
     }
 
-    var tint: Color {
+    /// The same sign as in the list, for the filters that are one state.
+    var sign: StatusSign? {
         switch self {
-        case .all: Color(hex: 0xC2569B)
-        case .downloading, .stalledDownloading: QB.downloading
-        case .seeding, .stalledUploading, .checking: QB.seeding
-        case .completed: QB.completed
-        case .running, .active: QB.downloading
-        case .stopped: QB.stopped
-        case .inactive: QB.error
-        case .stalled: QB.stalled
-        case .moving: QB.moving
-        case .errored: QB.error
+        case .downloading: .down
+        case .seeding: .up
+        case .completed: .done
+        case .stopped: .stopped
+        case .stalledUploading: .stalledUp
+        case .stalledDownloading: .stalledDown
+        case .checking: .checking
+        case .moving: .moving
+        case .errored: .error
+        default: nil
         }
     }
 

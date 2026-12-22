@@ -4,8 +4,10 @@ struct BehaviorSettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @AppStorage("confirmOnDelete") private var confirmOnDelete = true
     @AppStorage("trashFilesAtFirst") private var trashFilesAtFirst = false
-    @AppStorage("alternatingRows") private var alternatingRows = true
-    @AppStorage("colorByState") private var colorByState = true
+    @AppStorage("alternatingRows") private var alternatingRows = false
+    @AppStorage("colorByState") private var colorByState = false
+    @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
+    @AppStorage(StatusIconStyle.animatesKey) private var animatesStatusIcons = true
     @AppStorage("dblDownloading") private var dblDownloading = 0
     @AppStorage("dblCompleted") private var dblCompleted = 1
     @AppStorage("showDockSpeeds") private var showDockSpeeds = true
@@ -32,6 +34,11 @@ struct BehaviorSettingsView: View {
                 Toggle("Confirm when removing torrents", isOn: $confirmOnDelete)
                 Toggle("Tick \u{201C}Also move the files to the Trash\u{201D} at first", isOn: $trashFilesAtFirst)
                     .disabled(!confirmOnDelete)
+                Picker("Status icons", selection: $statusIcons) {
+                    ForEach(StatusIconStyle.allCases) { Text($0.label).tag($0) }
+                }
+                Toggle("Animate the icons for metadata, checking and moving", isOn: $animatesStatusIcons)
+                    .disabled(statusIcons == .circles)
                 Toggle("Use alternating row colors", isOn: $alternatingRows)
                 Toggle("Color the status by torrent state", isOn: $colorByState)
             }
@@ -76,5 +83,6 @@ struct BehaviorSettingsView: View {
 
 #Preview {
     BehaviorSettingsView()
+        .environment(AppModel())
         .frame(width: 540, height: 1200)
 }

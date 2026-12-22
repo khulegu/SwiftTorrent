@@ -114,7 +114,7 @@ struct TorrentLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: state.symbol).foregroundStyle(state.tint).frame(width: 16).accessibilityHidden(true)
+            StatusIcon(state: state).accessibilityHidden(true)
             // Rounded down: 99.9% isn't finished.
             TwoLines(name: name, detail: "\(state.displayName), \(Int(progress * 100))%\(extra)")
         }

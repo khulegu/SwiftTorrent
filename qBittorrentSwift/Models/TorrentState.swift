@@ -50,26 +50,23 @@ enum TorrentState: String, CaseIterable, Identifiable {
         }
     }
 
+    /// Green downloads, blue seeds, orange is stuck, red needs you, purple is a short job. The rest is grey.
     var tint: Color {
         switch self {
-        case .downloadingMetadata: QB.stalled
-        case .downloading, .queuedDownload: QB.downloading
+        case .downloading: QB.downloading
+        case .uploading: QB.seeding
         case .stalledDownloading: QB.stalled
-        case .uploading, .queuedUpload: QB.seeding
-        case .stalledUploading: QB.stalled
-        case .pausedDownload: QB.stopped
-        case .pausedUpload, .completed: QB.completed
-        case .checking: QB.checking
-        case .moving: QB.moving
         case .error: QB.error
+        case .downloadingMetadata, .checking, .moving: QB.busy
+        case .stalledUploading, .queuedDownload, .queuedUpload, .pausedDownload, .pausedUpload, .completed: QB.resting
         }
     }
 
     /// The progress bar's fill: blue as in qBittorrent, also when it is done. Grey while stopped, red after an error.
     var progressTint: Color {
         switch self {
-        case .pausedDownload, .queuedDownload: QB.stopped
-        case .error: QB.error
+        case .pausedDownload, .queuedDownload: QB.restingBar
+        case .error: QB.errorBar
         default: .accentColor
         }
     }

@@ -128,6 +128,22 @@ final class AppModel {
     }
     var torrentSort = [KeyPathComparator(\Torrent.name)]
 
+    /// View > Group By, for the list. The groups that are closed stay closed until the app quits.
+    var grouping = TorrentGrouping(rawValue: UserDefaults.standard.string(forKey: "torrentGrouping") ?? "") ?? .none {
+        didSet {
+            UserDefaults.standard.set(grouping.rawValue, forKey: "torrentGrouping")
+            if grouping != .none { UserDefaults.standard.set(grouping.rawValue, forKey: "lastTorrentGrouping") }
+            selectionChanged()
+        }
+    }
+    var closedGroups: Set<TorrentGroup.ID> = [] {
+        didSet { selectionChanged() }
+    }
+    var usesGroups: Bool {
+        get { grouping != .none }
+        set { grouping = newValue ? TorrentGrouping(rawValue: UserDefaults.standard.string(forKey: "lastTorrentGrouping") ?? "") ?? .status : .none }
+    }
+
     /// Throttle toggle (qBittorrent's "alternative speed limits"). Persisted so it survives
     /// relaunch; flipping it re-applies the session's rate limits immediately.
     var alternativeSpeedLimits = UserDefaults.standard.bool(forKey: "useAltSpeedLimits") {
@@ -357,10 +373,10 @@ final class AppModel {
     // MARK: - Derived collections
 
     /// Describes the torrents a command should act on. Only the ones on screen count: a row
-    /// hidden by the sidebar or the search must not be removed by a command given to the list.
+    /// hidden by the sidebar, the search or a closed group must not be removed by a command given to the list.
     func summary(of ids: Set<Torrent.ID>) -> SelectionSummary {
         guard !ids.isEmpty else { return SelectionSummary() }
-        let visible = filteredTorrents.filter { ids.contains($0.id) }
+        let visible = listedTorrents.filter { ids.contains($0.id) }
         guard let primary = visible.first else { return SelectionSummary() }
         return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
                                 category: primary.category, tags: primary.tags,
@@ -374,11 +390,19 @@ final class AppModel {
 
     /// The torrent whose details fill the bottom panel: the first selected one in visible order.
     var selectedTorrent: Torrent? {
-        selection.isEmpty ? nil : filteredTorrents.first { selection.contains($0.id) }
+        selection.isEmpty ? nil : listedTorrents.first { selection.contains($0.id) }
     }
 
     /// The details open with a click on a torrent, and close when none is selected.
     var isDetailPanelOpen: Bool { showsDetailPanel && !selectionSummary.isEmpty }
+
+    var torrentGroups: [TorrentGroup] { grouping.groups(of: filteredTorrents) }
+
+    /// The torrents whose rows are there, from top to bottom. The posters have no groups.
+    private var listedTorrents: [Torrent] {
+        guard usesGroups, ListStyle.current == .list else { return filteredTorrents }
+        return torrentGroups.filter { !closedGroups.contains($0.id) }.flatMap(\.torrents)
+    }
 
     var filteredTorrents: [Torrent] {
         guard sidebar.page == nil else { return [] }
@@ -438,7 +462,7 @@ final class AppModel {
     }
 
     /// Hostname of a tracker announce URL, used to group torrents by tracker in the sidebar.
-    static func trackerHost(_ url: String) -> String? { URL(string: url)?.host }
+    nonisolated static func trackerHost(_ url: String) -> String? { URL(string: url)?.host }
 
     // MARK: - Actions (forwarded to the engine)
 
@@ -566,6 +590,9 @@ final class AppModel {
         if !ids.isSubset(of: filteredTorrents.map(\.id)) {
             sidebar.showAll()
             searchText = ""
+        }
+        if !closedGroups.isEmpty {
+            closedGroups.subtract(torrentGroups.filter { $0.torrents.contains { ids.contains($0.id) } }.map(\.id))
         }
         selection = ids
         revealCount += 1

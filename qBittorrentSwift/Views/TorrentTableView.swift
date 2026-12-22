@@ -3,11 +3,11 @@ import SwiftUI
 struct TorrentTableView: View {
     @Environment(AppModel.self) private var model
 
-    @AppStorage("colorByState") private var colorByState = true
-    @AppStorage("alternatingRows") private var alternatingRows = true
+    @AppStorage("colorByState") private var colorByState = false
+    @AppStorage("alternatingRows") private var alternatingRows = false
 
     /// Which columns show, their order and width. Kept between launches.
-    @AppStorage("torrentListColumns") private var storedColumns = TableColumnCustomization<Torrent>()
+    @AppStorage("torrentTableColumns") private var storedColumns = TableColumnCustomization<Torrent>()
     @State private var columnCustomization = TableColumnCustomization<Torrent>()
 
     var body: some View {
@@ -39,6 +39,8 @@ struct TorrentTableView: View {
                     if ids.isEmpty {
                         Button("Open Torrent File…", systemImage: "doc.badge.plus") { model.chooseTorrentFiles() }
                         Button("Add Torrent Link…", systemImage: "link") { model.addLink() }
+                        Divider()
+                        GroupChoices(model: model)
                     } else {
                         TorrentActions(model: model, summary: model.summary(of: ids))
                     }
@@ -64,14 +66,9 @@ struct TorrentTableView: View {
                     .width(min: 160, ideal: 200)
                     .customizationID("name")
 
-                TableColumn("#", value: \Torrent.queueSort) { (t: Torrent) in
-                    Text(t.queueLabel).foregroundStyle(.secondary).monospacedDigit()
-                }
-                .width(min: 22, ideal: 22)
-                .customizationID("queue")
-
-                TableColumn("Size", value: \Torrent.selectedSize) { (t: Torrent) in Text(Format.size(t.selectedSize)) }
+                TableColumn("Size", value: \Torrent.selectedSize) { (t: Torrent) in NumberCell(t.selectedSize > 0 ? Format.size(t.selectedSize) : "", in: t) }
                     .width(min: 66, ideal: 66)
+                    .alignment(.trailing)
                     .customizationID("size")
 
                 TableColumn("Progress", value: \Torrent.progress) { (t: Torrent) in CustomProgressBar(value: t.progress, fill: t.state.progressTint) }
@@ -82,31 +79,44 @@ struct TorrentTableView: View {
                     .width(min: 82, ideal: 82)
                     .customizationID("status")
 
-                TableColumn("Seeds", value: \Torrent.seedsConnected) { (t: Torrent) in Text(t.seedsLabel).monospacedDigit() }
-                    .width(min: 56, ideal: 56)
-                    .customizationID("seeds")
+                TableColumn("Down", value: \Torrent.downloadSpeed) { (t: Torrent) in SpeedCell(speed: t.downloadSpeed, tint: QB.downloading) }
+                    .width(min: 72, ideal: 72)
+                    .alignment(.trailing)
+                    .customizationID("downSpeed")
             }
 
             Group {
-                TableColumn("Peers", value: \Torrent.peersConnected) { (t: Torrent) in Text(t.peersLabel).monospacedDigit() }
-                    .width(min: 52, ideal: 52)
-                    .customizationID("peers")
-
-                TableColumn("Down Speed", value: \Torrent.downloadSpeed) { (t: Torrent) in SpeedCell(speed: t.downloadSpeed, tint: QB.downloading) }
-                    .width(min: 94, ideal: 94)
-                    .customizationID("downSpeed")
-
-                TableColumn("Up Speed", value: \Torrent.uploadSpeed) { (t: Torrent) in SpeedCell(speed: t.uploadSpeed, tint: QB.seeding) }
-                    .width(min: 76, ideal: 76)
+                TableColumn("Up", value: \Torrent.uploadSpeed) { (t: Torrent) in SpeedCell(speed: t.uploadSpeed, tint: QB.seeding) }
+                    .width(min: 72, ideal: 72)
+                    .alignment(.trailing)
                     .customizationID("upSpeed")
 
-                TableColumn("ETA", value: \Torrent.etaSort) { (t: Torrent) in Text(Format.eta(t.eta)) }
+                TableColumn("ETA", value: \Torrent.etaSort) { (t: Torrent) in NumberCell((t.eta ?? 0) > 0 ? Format.eta(t.eta) : "", in: t) }
                     .width(min: 50, ideal: 50)
+                    .alignment(.trailing)
                     .customizationID("eta")
 
-                TableColumn("Ratio", value: \Torrent.ratio) { (t: Torrent) in Text(Format.ratio(t.ratio)).monospacedDigit() }
-                    .width(min: 38, ideal: 38)
+                TableColumn("Seeds", value: \Torrent.seedsConnected) { (t: Torrent) in SwarmCell(connected: t.seedsConnected, total: t.seedsTotal) }
+                    .width(min: 58, ideal: 58)
+                    .alignment(.trailing)
+                    .customizationID("seeds")
+
+                TableColumn("Peers", value: \Torrent.peersConnected) { (t: Torrent) in SwarmCell(connected: t.peersConnected, total: t.peersTotal) }
+                    .width(min: 52, ideal: 52)
+                    .alignment(.trailing)
+                    .customizationID("peers")
+
+                TableColumn("Ratio", value: \Torrent.ratio) { (t: Torrent) in NumberCell(Format.ratio(t.ratio), in: t) }
+                    .width(min: 40, ideal: 40)
+                    .alignment(.trailing)
                     .customizationID("ratio")
+
+                TableColumn("#", value: \Torrent.queueSort) { (t: Torrent) in
+                    Text(t.queueLabel).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .width(min: 22, ideal: 22)
+                .defaultVisibility(.hidden)
+                .customizationID("queue")
             }
 
             // Hidden by default — toggle from the column header menu. Plain columns (no
@@ -251,13 +261,88 @@ struct TorrentTableView: View {
                     .customizationID("private")
             }
         } rows: {
-            ForEach(model.filteredTorrents) { torrent in
-                TableRow(torrent).draggable(TorrentDrag(id: torrent.id))
+            if model.usesGroups {
+                ForEach(model.torrentGroups) { group in
+                    Section {
+                        ForEach(model.closedGroups.contains(group.id) ? [] : group.torrents) { row($0) }
+                    } header: {
+                        GroupHeader(model: model, group: group)
+                    }
+                }
+            } else {
+                ForEach(model.filteredTorrents) { row($0) }
             }
         }
         .tableStyle(.bordered(alternatesRowBackgrounds: alternatingRows))
         .font(.callout)
-        .compactTable(growing: "Name")
+        .compactTable(growing: "Name", rowHeight: 22)
+    }
+
+    private func row(_ torrent: Torrent) -> some TableRowContent<Torrent> {
+        TableRow(torrent).draggable(TorrentDrag(id: torrent.id))
+    }
+}
+
+/// "Downloading 5, 11.5 MiB/s". A click closes the group or opens it again.
+private struct GroupHeader: View {
+    /// Given by hand: the title of a section doesn't get the environment of its table.
+    let model: AppModel
+    let group: TorrentGroup
+
+    var body: some View {
+        let isOpen = !model.closedGroups.contains(group.id)
+        Button {
+            if isOpen { model.closedGroups.insert(group.id) } else { model.closedGroups.remove(group.id) }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .frame(width: 16)
+                Text(group.name).fontWeight(.semibold).foregroundStyle(.primary)
+                Text(facts).foregroundStyle(.secondary).monospacedDigit()
+                Spacer(minLength: 0)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .font(.callout)
+        .accessibilityValue(isOpen ? "Open" : "Closed")
+    }
+
+    private var facts: String {
+        var facts = ["\(group.torrents.count)"]
+        if group.downloadSpeed > 0 { facts.append("↓ " + Format.speed(group.downloadSpeed)) }
+        if group.uploadSpeed > 0 { facts.append("↑ " + Format.speed(group.uploadSpeed)) }
+        return facts.joined(separator: "  ")
+    }
+}
+
+/// Numbers stand on the right, so they line up. Those of a stopped torrent are grey.
+private struct NumberCell: View {
+    let text: String
+    let isOff: Bool
+
+    init(_ text: String, in torrent: Torrent) {
+        self.text = text
+        isOff = torrent.state.isPaused || torrent.state == .completed
+    }
+
+    var body: some View {
+        Text(text).monospacedDigit().lineLimit(1)
+            .foregroundStyle(isOff ? .secondary : .primary)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// "14 (632)": connected, and all there are.
+private struct SwarmCell: View {
+    let connected: Int
+    let total: Int
+
+    var body: some View {
+        (Text("\(connected)").foregroundStyle(connected > 0 ? .primary : .secondary) + Text(" (\(total))").foregroundStyle(.secondary))
+            .monospacedDigit().lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 
@@ -274,11 +359,9 @@ private struct NameCell: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: state.symbol)
-                .foregroundStyle(RowTint(color: state.tint))
-                .frame(width: 16)
-                .accessibilityLabel(state.displayName)
+            StatusIcon(state: state)
             Text(name)
+                .foregroundStyle(state.isPaused || state == .completed ? .secondary : .primary)
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -292,10 +375,17 @@ private struct StatusCell: View {
     let isTinted: Bool
 
     var body: some View {
-        Text(label)
-            .foregroundStyle(RowTint(color: isTinted ? state.tint : .primary))
-            .lineLimit(1)
+        // The long name would make the column twice as wide for a state that is over soon.
+        ViewThatFits(in: .horizontal) {
+            Text(label)
+            Text(label.replacing("Downloading metadata", with: "Metadata"))
+        }
+        .foregroundStyle(isTinted || state == .error ? AnyShapeStyle(RowTint(color: state.tint)) : isQuiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        .lineLimit(1)
     }
+
+    /// Nothing is happening, and nothing will by itself.
+    private var isQuiet: Bool { state.isPaused || [.completed, .stalledUploading, .queuedUpload].contains(state) }
 }
 
 /// Speeds of zero step back, so the torrents that are moving stand out.
@@ -304,9 +394,11 @@ private struct SpeedCell: View {
     let tint: Color
 
     var body: some View {
-        Text(Format.speed(speed))
-            .foregroundStyle(speed > 0 ? AnyShapeStyle(RowTint(color: tint)) : AnyShapeStyle(.tertiary))
-            .monospacedDigit()
+        // Nothing instead of "0 B/s", so that you see at once where something moves.
+        Text(speed > 0 ? Format.speed(speed) : "")
+            .foregroundStyle(RowTint(color: tint))
+            .monospacedDigit().lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 

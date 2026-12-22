@@ -25,6 +25,7 @@ private struct SidebarList: View {
 
     /// The feeds and their rules belong to this Mac.
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
+    @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
     private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != .tagAll }
     private var showsTrackers: Bool { !trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
@@ -42,7 +43,7 @@ private struct SidebarList: View {
 
             Section("Status", isExpanded: $isStatusExpanded) {
                 ForEach(StatusFilter.allCases) { filter in
-                    SidebarRow(symbol: filter.symbol, label: filter.label)
+                    SidebarRow(symbol: filter.symbol, label: filter.label, sign: statusIcons == .signs ? filter.sign : nil)
                         .badge(model.count(for: filter))
                         .tag(SidebarSelection.status(filter))
                         .contextMenu { SidebarMenu(model: model, selection: .status(filter)).labelStyle(.titleAndIcon) }

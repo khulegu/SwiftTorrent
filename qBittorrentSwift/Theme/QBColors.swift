@@ -7,18 +7,27 @@ extension Color {
         let b = Double(hex & 0xFF) / 255
         self.init(.sRGB, red: r, green: g, blue: b, opacity: 1)
     }
+
+    /// The dark one is lighter, because small text and icons need it on a dark window.
+    init(light: UInt32, dark: UInt32) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            NSColor(Color(hex: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light))
+        })
+    }
 }
 
-/// Palette pulled from the qBittorrent desktop client so the clone reads the same at a glance.
+/// One colour, one meaning. All are about equally strong, and can be read as small text on a light and
+/// on a dark window (WCAG 4.5 or more). Only the red is a step stronger.
 enum QB {
-    static let downloading = Color(hex: 0x2E8B2E)   // green torrent name + down arrows
-    static let seeding = Color(hex: 0x1E72D6)        // blue up arrows
-    static let completed = Color(hex: 0x7E57C2)      // violet check
-    static let stopped = Color(hex: 0x7A7A7A)        // grey square
-    static let stalled = Color(hex: 0x4FA3E3)        // light blue
-    static let checking = Color(hex: 0x1E72D6)
-    static let moving = Color(hex: 0x00ACC1)         // cyan
-    static let error = Color(hex: 0xD64541)          // red
+    static let downloading = Color(light: 0x008236, dark: 0x45CC6A)   // green
+    static let seeding = Color(light: 0x1369CB, dark: 0x70ADFE)       // blue
+    static let stalled = Color(light: 0xA05602, dark: 0xFB9A32)       // orange: a download that is stuck
+    static let error = Color(light: 0xC51D24, dark: 0xFE5C59)         // red
+    static let errorBar = Color(hex: 0xC51D24)                        // with white text on it
+    static let busy = Color(light: 0x8946BA, dark: 0xC58FF3)          // purple: a job that is over soon
+    static let resting = Color(light: 0x6A6B73, dark: 0x9698A0)       // grey
+    static let restingBar = Color(hex: 0x6A6B73)
+
     static let inactive = Color(hex: 0xD64541)
     static let active = Color(hex: 0x2E8B2E)
 

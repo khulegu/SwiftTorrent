@@ -50,6 +50,8 @@ struct AppCommands: Commands {
             .pickerStyle(.inline)
             .labelsHidden()
             Divider()
+            GroupChoices(model: model, isMenuBar: true).disabled(style == .posters)
+            Divider()
             Toggle("Show Details", isOn: $model.showsDetailPanel)
                 .keyboardShortcut("i", modifiers: [.command, .option])
             Picker("Details", selection: $model.selectedDetailTab) {
@@ -82,4 +84,20 @@ struct AppCommands: Commands {
     }
 
     private func showWindow() { openWindow(id: qBittorrentSwiftApp.mainWindow) }
+}
+
+/// "Use Groups" and "Group By", in the View menu and in the menu of the list's empty part, as in Finder.
+struct GroupChoices: View {
+    @Bindable var model: AppModel
+    var isMenuBar = false
+
+    var body: some View {
+        Toggle("Use Groups", isOn: $model.usesGroups)
+            .keyboardShortcut(isMenuBar ? KeyboardShortcut("0", modifiers: [.command, .control]) : nil)
+        Picker("Group By", selection: $model.grouping) {
+            Text(TorrentGrouping.none.label).tag(TorrentGrouping.none)
+            Divider()
+            ForEach(TorrentGrouping.allCases.dropFirst()) { Text($0.label).tag($0) }
+        }
+    }
 }

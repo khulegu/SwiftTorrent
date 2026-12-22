@@ -38,7 +38,9 @@ enum ColumnAutoFit {
         // Room for the arrow, so sorting by this column doesn't cut its title.
         if column.sortDescriptorPrototype != nil { width += 14 }
         for row in rows {
-            guard let cell = table.view(atColumn: index, row: row, makeIfNecessary: true), let host = host(in: cell) else { continue }
+            // The title of a group runs through all columns.
+            guard table.rowView(atRow: row, makeIfNecessary: false)?.isGroupRowStyle != true,
+                  let cell = table.view(atColumn: index, row: row, makeIfNecessary: true), let host = host(in: cell) else { continue }
             cell.layoutSubtreeIfNeeded()   // or the margins are still those of the old width
             width = max(width, host.idealWidth + cell.frame.width - host.frame.width)
         }

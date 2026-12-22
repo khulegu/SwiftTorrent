@@ -48,7 +48,7 @@ struct CustomProgressBar: View {
 #Preview {
     VStack(spacing: 10) {
         CustomProgressBar(value: 0.5)
-        CustomProgressBar(value: 1, fill: QB.completed)
+        CustomProgressBar(value: 1, fill: QB.errorBar)
         CustomProgressBar(value: 0.2)
             .environment(\.backgroundProminence, .increased)
             .background(.blue)

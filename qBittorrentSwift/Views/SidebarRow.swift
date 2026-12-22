@@ -6,12 +6,16 @@ struct SidebarRow: View {
     let symbol: String
     let label: String
     var tint: Color? = nil
+    /// Takes the place of the symbol.
+    var sign: StatusSign? = nil
 
     var body: some View {
         Label {
             Text(label)
         } icon: {
-            if let tint {
+            if let sign {
+                Image(nsImage: sign.image)
+            } else if let tint {
                 Image(systemName: symbol)
                     .font(symbol == CategoryIcon.dot.symbol ? .caption2 : .body)
                     .foregroundStyle(tint)

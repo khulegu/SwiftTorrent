@@ -40,7 +40,9 @@ enum RightClickSelection {
               // In a sidebar, a selection changes what the window shows.
               table.effectiveStyle != .sourceList else { return }
         let row = table.row(at: table.convert(event.locationInWindow, from: nil))
-        guard row >= 0, !table.selectedRowIndexes.contains(row) else { return }
+        guard row >= 0, !table.selectedRowIndexes.contains(row),
+              // The title of a group isn't a torrent.
+              table.rowView(atRow: row, makeIfNecessary: false)?.isGroupRowStyle != true else { return }
         window.makeFirstResponder(table)
         table.selectRowIndexes([row], byExtendingSelection: false)
     }
