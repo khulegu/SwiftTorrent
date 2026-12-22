@@ -13,6 +13,25 @@ struct TorrentTableView: View {
     @State private var columnCustomization = TableColumnCustomization<Torrent>()
 
     var body: some View {
+        ScrollViewReader { scroller in
+            content
+                .onChange(of: model.isDetailPanelOpen) { _, isOpen in
+                    if isOpen { uncoverSelection(scroller) }
+                }
+        }
+    }
+
+    /// The details can open over the row that was clicked. Waits first, so that the second click of
+    /// a double click still finds the same row.
+    private func uncoverSelection(_ scroller: ScrollViewProxy) {
+        Task {
+            try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+            let selected = model.selectionSummary
+            if selected.ids.count == 1, let id = selected.primary { scroller.scrollTo(id) }
+        }
+    }
+
+    private var content: some View {
         table
             .contextMenu(forSelectionType: Torrent.ID.self) { ids in
                 Group {

@@ -207,7 +207,6 @@ final class AppModel {
         rss.log = { [weak self] message, level in self?.log(message, level) }
         isLocked = Self.isLockSet && TorrentSettings.flag("lockAtLaunch", false)
         engine.start()
-        if let first = engine.torrents.first?.id { selection = [first] }
         if let tab = ProcessInfo.processInfo.environment["QBT_TAB"], let parsed = DetailTab(rawValue: tab) {
             selectedDetailTab = parsed
         }
@@ -368,14 +367,13 @@ final class AppModel {
                                 canStop: visible.contains { !$0.state.isPaused })
     }
 
-    /// The torrent whose details fill the bottom panel: the first selected one in visible
-    /// order, or the first visible torrent as a fallback so the panel is never needlessly empty.
+    /// The torrent whose details fill the bottom panel: the first selected one in visible order.
     var selectedTorrent: Torrent? {
-        if let match = filteredTorrents.first(where: { selection.contains($0.id) }) {
-            return match
-        }
-        return filteredTorrents.first
+        selection.isEmpty ? nil : filteredTorrents.first { selection.contains($0.id) }
     }
+
+    /// The details open with a click on a torrent, and close when none is selected.
+    var isDetailPanelOpen: Bool { showsDetailPanel && !selectionSummary.isEmpty }
 
     var filteredTorrents: [Torrent] {
         guard sidebar.page == nil else { return [] }

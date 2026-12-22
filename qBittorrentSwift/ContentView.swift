@@ -48,9 +48,10 @@ private struct MainPane: View {
             VSplitView {
                 TorrentListPane()
                     .frame(minHeight: 160)
-                if model.showsDetailPanel {
+                if model.isDetailPanelOpen {
                     DetailPanelView()
-                        .frame(minHeight: 220, idealHeight: 300)
+                        .frame(minHeight: 220)
+                        .keepsPaneHeight("detailPanelHeight", initial: 300)
                 }
             }
         }
