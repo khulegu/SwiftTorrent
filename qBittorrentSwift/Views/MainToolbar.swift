@@ -37,11 +37,6 @@ struct MainToolbar: CustomizableToolbarContent {
                 .disabled(selection.isEmpty || model.isRemote)
         }
         .defaultCustomization(.hidden)
-        ToolbarItem(id: "details") {
-            Button("Details", systemImage: "rectangle.bottomthird.inset.filled") { model.showsDetailPanel.toggle() }
-                .help("Show or hide the details of the selected torrent")
-                .disabled(selection.isEmpty)
-        }
     }
 }
 

@@ -14,6 +14,7 @@ What changed for the people who use the app, newest first.
 - A plus button beside Categories and Tags in the sidebar, instead of "New Category" at the bottom.
 - A double click on the line between two column titles fits the column to its content.
 - The details open when you click a torrent, and close when none is selected.
+  Their button is gone from the toolbar; View > Show Details turns them off and on.
 - The file list of the Add dialog shows an icon for each kind of file.
 - A right click selects the row under it, without a border around it.
 - SwiftTorrent looks for new versions and installs them.
