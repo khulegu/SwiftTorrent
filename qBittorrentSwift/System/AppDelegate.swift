@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Appearance.applyStored()   // before the first window shows, or it flashes in the other colours
         SiriMenuItem.keepOut()
         RightClickSelection.start()
+        SoftSidebarSelection.start()
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) { Updates.shared.start() }

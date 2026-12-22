@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// A sidebar entry. By default the glyph is monochrome and takes the system accent color
-/// (turning white when the row is selected, like Finder). Passing `dotColor` instead shows
+/// A sidebar entry. By default the glyph is monochrome and takes the system accent color.
+/// Passing `dotColor` instead shows
 /// a colored dot — used for categories, the way Finder shows tag colors.
 struct SidebarRow: View {
     let symbol: String

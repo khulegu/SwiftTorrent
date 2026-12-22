@@ -7,6 +7,7 @@ What changed for the people who use the app, newest first.
 - Choose a light or dark appearance, or the one of your Mac: Settings > Behavior.
 - Shorter context menus with icons: what you do often is on top, the rest is in Options and More.
   "Ask Siri" is gone from them.
+- The chosen filters in the sidebar have a soft grey fill instead of a blue one.
 - The details open when you click a torrent, and close when none is selected.
 - The file list of the Add dialog shows an icon for each kind of file.
 - A right click selects the row under it, without a border around it.
