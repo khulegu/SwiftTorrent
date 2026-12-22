@@ -1,0 +1,72 @@
+import SwiftUI
+
+/// Mirrors the states qBittorrent exposes over its API. Each case carries the label,
+/// the glyph and the tint the UI uses in the table and the status sidebar.
+enum TorrentState: String, CaseIterable, Identifiable {
+    case downloadingMetadata  // magnet added, fetching the .torrent metadata
+    case downloading
+    case stalledDownloading
+    case uploading            // seeding with active peers
+    case stalledUploading
+    case pausedDownload
+    case pausedUpload
+    case queuedDownload
+    case queuedUpload
+    case checking
+    case moving
+    case error
+    case completed
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .downloadingMetadata: "Downloading metadata"
+        case .downloading: "Downloading"
+        case .stalledDownloading: "Stalled (DL)"
+        case .uploading: "Seeding"
+        case .stalledUploading: "Stalled (UP)"
+        case .pausedDownload: "Stopped"
+        case .pausedUpload: "Completed"
+        case .queuedDownload: "Queued (DL)"
+        case .queuedUpload: "Queued (UP)"
+        case .checking: "Checking"
+        case .moving: "Moving"
+        case .error: "Errored"
+        case .completed: "Completed"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .downloadingMetadata: "ellipsis.circle.fill"
+        case .downloading, .stalledDownloading, .queuedDownload: "arrow.down.circle.fill"
+        case .uploading, .stalledUploading, .queuedUpload: "arrow.up.circle.fill"
+        case .pausedDownload: "stop.fill"
+        case .pausedUpload, .completed: "checkmark.circle.fill"
+        case .checking: "arrow.triangle.2.circlepath"
+        case .moving: "scope"
+        case .error: "exclamationmark.circle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .downloadingMetadata: QB.stalled
+        case .downloading, .queuedDownload: QB.downloading
+        case .stalledDownloading: QB.stalled
+        case .uploading, .queuedUpload: QB.seeding
+        case .stalledUploading: QB.stalled
+        case .pausedDownload: QB.stopped
+        case .pausedUpload, .completed: QB.completed
+        case .checking: QB.checking
+        case .moving: QB.moving
+        case .error: QB.error
+        }
+    }
+
+    var isPaused: Bool { self == .pausedDownload || self == .pausedUpload }
+    var isDownloading: Bool { self == .downloading || self == .stalledDownloading || self == .queuedDownload || self == .downloadingMetadata }
+    var isSeeding: Bool { self == .uploading || self == .stalledUploading || self == .queuedUpload }
+    var isStalled: Bool { self == .stalledDownloading || self == .stalledUploading }
+}

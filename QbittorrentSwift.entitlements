@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- libtorrent/OpenSSL are now linked statically (see scripts/build-deps.sh), so the
+	     app loads no third-party dylibs and the hardened runtime's library validation
+	     passes on its own — no exceptions needed here. -->
+</dict>
+</plist>
