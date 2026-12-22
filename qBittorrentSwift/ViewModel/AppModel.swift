@@ -544,10 +544,11 @@ final class AppModel {
     /// ⌘V in the list: add the links on the clipboard.
     func paste() { open(Self.links(in: NSPasteboard.general.string(forType: .string) ?? "")) }
 
-    /// Closes the dialog about torrents that were added again, and shows where they are.
-    func finishAlreadyInList(addsTrackers: Bool) {
+    /// Closes the dialog about torrents that were added again. Cancel leaves everything as it was.
+    func finishAlreadyInList(_ answer: AlreadyInListSheet.Answer) {
         guard let found = alreadyInList else { return }
         alreadyInList = nil
+        guard case .show(let addsTrackers) = answer else { return }
         if addsTrackers {
             for item in found.items where !item.newTrackers.isEmpty { engine.mergeTrackers(item.id, trackers: item.newTrackers) }
         }

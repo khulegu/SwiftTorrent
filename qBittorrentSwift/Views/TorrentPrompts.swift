@@ -16,7 +16,7 @@ struct TorrentPrompts: ViewModifier {
                 )
             }
             .sheet(item: Binding(get: { model.alreadyInList }, set: { _ in })) { found in
-                AlreadyInListSheet(found: found) { model.finishAlreadyInList(addsTrackers: $0) }
+                AlreadyInListSheet(found: found) { model.finishAlreadyInList($0) }
             }
             .sheet(item: Binding(get: { model.message }, set: { _ in })) { message in
                 MessageSheet(message: message) { model.message = nil }

@@ -12,7 +12,8 @@ What changed for the people who use the app, newest first.
 - Rename Files shows the new names before you rename, Limits has a switch for each limit, and a new
   category can get its own folder right away.
 - A message when the disk is full, and "Try Again" when a download or a server didn't answer.
-- Adding a torrent that is already in the list shows it, and only asks when there are new trackers.
+- Adding a torrent that is already in the list shows a card with it, takes you to it, and can add the
+  new trackers.
   The trackers of private torrents stay as they are.
 - The chosen filters in the sidebar have a soft grey fill instead of a blue one.
 - Choosing a filter no longer makes the other chosen filters flicker.
