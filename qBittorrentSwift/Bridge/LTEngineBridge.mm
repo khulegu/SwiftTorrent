@@ -303,7 +303,8 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
 
         lt::settings_pack sp;
         sp.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:6881");
-        sp.set_str(lt::settings_pack::user_agent, "qBittorrentSwift/0.1 libtorrent/" LIBTORRENT_VERSION);
+        NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
+        sp.set_str(lt::settings_pack::user_agent, "qBittorrentSwift/" + std::string(version.UTF8String) + " libtorrent/" LIBTORRENT_VERSION);
         sp.set_bool(lt::settings_pack::enable_dht, true);
         sp.set_bool(lt::settings_pack::enable_lsd, true);
         sp.set_int(lt::settings_pack::alert_mask,

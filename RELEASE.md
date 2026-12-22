@@ -98,8 +98,18 @@ Set by `scripts/build-deps.sh` (and the project's `ARCHS`), not by Homebrew:
   (change `ARCH` in `build-deps.sh` to build both and `lipo` them) and set the
   project's `ARCHS` back to `$(ARCHS_STANDARD)`.
 
-## Bumping the version
+## Making a new version
 
-Set `MARKETING_VERSION` (and optionally `CURRENT_PROJECT_VERSION`) in the target's
-build settings; the script reads whatever is configured and names the `.dmg`
-accordingly.
+Write what changed under `## Unreleased` in `CHANGELOG.md` while you work. Then, with everything
+committed:
+
+```sh
+scripts/new-version.sh 1.2.0
+```
+
+It sets the version, raises the build number by one, dates the changelog, commits, and tags the
+commit `v1.2.0`. It doesn't push. `make-release.sh` only builds a tagged commit.
+
+- **1.2.1**: only repairs. **1.3.0**: something new. **2.0.0**: something people have to get used to.
+- The build number (`CURRENT_PROJECT_VERSION`) must never go down: an updater compares it.
+- Day to day: work on a branch, and merge it into `main` when it runs. `main` can always be released.

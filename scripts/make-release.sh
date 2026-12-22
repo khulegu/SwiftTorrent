@@ -16,6 +16,7 @@
 # Env overrides:
 #   DEVID           full signing identity (default: auto-detected)
 #   NOTARY_PROFILE  notarytool keychain profile name (default: QBT_NOTARY)
+#   ALLOW_UNTAGGED=1  for a test build: skip the check that this commit is a tagged version
 #   SKIP_DMG=1      stop after the stapled .app, skip building/notarizing the dmg
 
 set -euo pipefail
@@ -61,6 +62,13 @@ VERSION="$(setting MARKETING_VERSION)"
 FULL_PRODUCT_NAME="$(setting FULL_PRODUCT_NAME)"   # qBittorrentSwift.app
 EXECUTABLE_NAME="$(setting EXECUTABLE_NAME)"        # qBittorrentSwift
 [[ -n "$FULL_PRODUCT_NAME" && -n "$EXECUTABLE_NAME" ]] || die "Could not read build settings."
+
+# What is given out has to be findable in git later.
+if [[ "${ALLOW_UNTAGGED:-0}" != "1" ]]; then
+  [[ -z "$(git status --porcelain)" ]] || die "There are changes that aren't committed. Commit them first, or set ALLOW_UNTAGGED=1 for a test."
+  [[ "$(git rev-parse -q --verify "v$VERSION^{commit}" || true)" == "$(git rev-parse HEAD)" ]] || die \
+    "This commit isn't tagged v$VERSION. Run scripts/new-version.sh first, or set ALLOW_UNTAGGED=1 for a test."
+fi
 
 [[ "$DEVID" == *"($TEAM_ID)" ]] || die "Refusing to sign with '$DEVID': it is not team $TEAM_ID."
 

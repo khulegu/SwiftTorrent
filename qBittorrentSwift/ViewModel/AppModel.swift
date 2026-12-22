@@ -248,7 +248,7 @@ final class AppModel {
 
     /// What only the app itself does, not a preview or a test with its own model.
     private func startServices() {
-        log("SwiftTorrent started, with libtorrent \(LTEngineBridge.libtorrentVersion()).")
+        log("SwiftTorrent \(AppFolders.version) started, with libtorrent \(LTEngineBridge.libtorrentVersion()).")
         CountryLookup.shared.prepare()
         fetchExtraTrackers()
         guard !AppFolders.usesSampleData else { return }

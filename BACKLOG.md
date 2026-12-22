@@ -13,7 +13,8 @@ libtorrent and OpenSSL are linked statically, and `scripts/make-release.sh` sign
 ## Differences from qBittorrent 5.2
 
 - **Translations.** The app is in English only.
-- **Update check.** There is no place that publishes releases yet.
+- **Update check.** Researched, not built (the Updates tab of the design document). The plan is
+  Sparkle; it needs a public place for releases, a signing key and a Developer ID certificate.
 - **Web access.** Search plugins, the run-a-program commands and the sign-in can't be changed
   from the web, on purpose.
 - **Other servers.** Their RSS, search, log and most preferences are only on their web page. Two
