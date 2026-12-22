@@ -18,6 +18,9 @@ struct TorrentTableView: View {
                 .onChange(of: model.isDetailPanelOpen) { _, isOpen in
                     if isOpen { uncoverSelection(scroller) }
                 }
+                .onChange(of: model.revealCount) {
+                    if let id = model.selectionSummary.primary { scroller.scrollTo(id) }
+                }
         }
     }
 

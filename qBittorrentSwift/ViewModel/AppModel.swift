@@ -59,14 +59,6 @@ struct SelectionSummary: Equatable {
     var isEmpty: Bool { ids.isEmpty }
 }
 
-/// The torrent is already in the list; offer to take over the new source's trackers.
-struct PendingMerge: Identifiable {
-    let id = UUID()
-    let torrentID: Torrent.ID
-    let name: String
-    let trackers: [String]
-}
-
 @MainActor
 @Observable
 final class AppModel {
@@ -151,7 +143,9 @@ final class AppModel {
     var showsImport = false
     var showsLinks = false
     private(set) var addQueue: [AddRequest] = []
-    private(set) var pendingMerges: [PendingMerge] = []
+    private(set) var alreadyInList: AlreadyInList?
+    /// Counts up when the list should scroll to the selected torrent.
+    private(set) var revealCount = 0
     var errorTitle: String?   // nil = the usual one
 
     /// What was just removed and can still come back.
@@ -543,9 +537,26 @@ final class AppModel {
     /// ⌘V in the list: add the links on the clipboard.
     func paste() { open(Self.links(in: NSPasteboard.general.string(forType: .string) ?? "")) }
 
-    func finish(_ merge: PendingMerge, mergeTrackers: Bool) {
-        if mergeTrackers { engine.mergeTrackers(merge.torrentID, trackers: merge.trackers) }
-        pendingMerges.removeAll { $0.id == merge.id }
+    /// Closes the dialog about torrents that were added again, and shows where they are.
+    func finishAlreadyInList(addsTrackers: Bool) {
+        guard let found = alreadyInList else { return }
+        alreadyInList = nil
+        if addsTrackers {
+            for item in found.items where !item.newTrackers.isEmpty { engine.mergeTrackers(item.id, trackers: item.newTrackers) }
+        }
+        reveal(Set(found.items.map(\.id)))
+    }
+
+    /// Selects torrents in the list. The filters only go when they hide one of them.
+    private func reveal(_ ids: Set<Torrent.ID>) {
+        let ids = ids.intersection(torrents.map(\.id))
+        guard !ids.isEmpty else { return }
+        if !ids.isSubset(of: filteredTorrents.map(\.id)) {
+            sidebar.showAll()
+            searchText = ""
+        }
+        selection = ids
+        revealCount += 1
     }
 
     private func addWatched(_ file: URL, _ folder: WatchedFolder) -> Bool {
@@ -566,7 +577,7 @@ final class AppModel {
     }
 
     /// nil when there is nothing to add: the source is unreadable (says so) or the torrent is
-    /// already in the list (offers to merge the trackers).
+    /// already in the list (says so, and offers to add new trackers).
     private func checked(_ source: String, isFile: Bool) -> AddInspection? {
         guard let inspection = inspect(source, isFile: isFile) else {
             errorMessage = isFile
@@ -575,10 +586,17 @@ final class AppModel {
             return nil
         }
         if let existing = inspection.existingID {
-            switch TorrentSettings.number("mergeTrackers", 0) {
-            case 1: engine.mergeTrackers(existing, trackers: inspection.trackers)
-            case 2: errorMessage = "\u{201C}\(inspection.name)\u{201D} is already in the list."
-            default: pendingMerges.append(PendingMerge(torrentID: existing, name: inspection.name, trackers: inspection.trackers))
+            // From the engine, because the list can be a moment behind.
+            guard let torrent = engine.torrents.first(where: { $0.id == existing }) else { return nil }
+            let choice = TorrentSettings.number("mergeTrackers", 0)
+            if choice == 1 {
+                if !torrent.isPrivate { engine.mergeTrackers(existing, trackers: inspection.trackers) }
+            } else if choice == 2 {
+                errorMessage = "\u{201C}\(torrent.name)\u{201D} is already in the list."
+            } else {
+                var found = alreadyInList ?? AlreadyInList()
+                found.add(torrent, trackers: inspection.trackers)
+                alreadyInList = found
             }
             return nil
         }

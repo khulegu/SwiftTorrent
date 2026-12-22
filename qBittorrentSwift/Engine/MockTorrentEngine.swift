@@ -79,6 +79,11 @@ final class MockTorrentEngine: TorrentEngine {
         let files = isFile ? ["Episode 1.mkv", "Episode 1.srt", "Cover.jpg", "Info.nfo", "Extras.zip"].enumerated().map {
             AddFile(path: "Sample/\($1)", size: Int64(900_000_000 / ($0 * 400 + 1)))
         } : []
+        // A file named after a torrent in the list is that torrent, with two new trackers.
+        let name = ((source as NSString).lastPathComponent as NSString).deletingPathExtension
+        if isFile, let torrent = torrents.first(where: { $0.name.hasPrefix(name) }) {
+            return AddInspection(infoHash: "", name: torrent.name, trackers: ["udp://tracker.opentrackr.org:1337/announce", "udp://open.stealth.si:80/announce", "https://tracker.example.org/announce"], existingID: torrent.id)
+        }
         return AddInspection(infoHash: "0123456789abcdef0123456789abcdef01234567",
                              name: isFile ? ((source as NSString).lastPathComponent as NSString).deletingPathExtension : "Sample torrent",
                              trackers: [], existingID: nil, hasMetadata: isFile,

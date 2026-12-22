@@ -15,12 +15,8 @@ struct TorrentPrompts: ViewModifier {
                     onCancel: { model.cancel(request) }
                 )
             }
-            .confirmationDialog("Already in the List", isPresented: Binding(get: { !model.pendingMerges.isEmpty }, set: { _ in }),
-                                presenting: model.pendingMerges.first) { merge in
-                Button("Merge Trackers") { model.finish(merge, mergeTrackers: true) }
-                Button("Don\u{2019}t Merge", role: .cancel) { model.finish(merge, mergeTrackers: false) }
-            } message: { merge in
-                Text("\(merge.name.isEmpty ? "This torrent" : merge.name) is already in the list. Add the trackers from the new source to it?")
+            .sheet(item: Binding(get: { model.alreadyInList }, set: { _ in })) { found in
+                AlreadyInListSheet(found: found) { model.finishAlreadyInList(addsTrackers: $0) }
             }
             .alert(model.errorTitle ?? model.remote.map { "That Didn\u{2019}t Work on \($0.server.displayName)" } ?? "Couldn\u{2019}t Add or Save the Torrent", isPresented: Binding(
                 get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil; model.errorTitle = nil } })) {
@@ -51,7 +47,7 @@ struct TorrentPrompts: ViewModifier {
     /// The Add dialog closes through its own buttons, which take the request off the queue, so
     /// there is nothing to do when SwiftUI writes nil.
     private var nextRequest: Binding<AddRequest?> {
-        Binding(get: { model.pendingMerges.isEmpty && model.errorMessage == nil ? model.addQueue.first : nil }, set: { _ in })
+        Binding(get: { model.alreadyInList == nil && model.errorMessage == nil ? model.addQueue.first : nil }, set: { _ in })
     }
 
     private func isPresented(_ matches: @escaping (TorrentPrompt?) -> Bool) -> Binding<Bool> {

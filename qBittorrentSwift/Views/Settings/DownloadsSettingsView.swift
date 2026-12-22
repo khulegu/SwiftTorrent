@@ -35,8 +35,8 @@ struct DownloadsSettingsView: View {
                 Picker("Stop when", selection: $stopCondition) { ForEach(StopCondition.allCases) { Text($0.label).tag($0.rawValue) } }
                 Toggle("Add to the top of the queue", isOn: $addToTop)
                 Picker("If it is already in the list", selection: $mergeTrackers) {
-                    Text("Ask to merge the trackers").tag(0)
-                    Text("Merge the trackers").tag(1)
+                    Text("Ask to add new trackers").tag(0)
+                    Text("Add new trackers").tag(1)
                     Text("Change nothing").tag(2)
                 }
                 Toggle("Move the torrent file to the Trash afterwards", isOn: $deleteTorrentAfterAdding)
