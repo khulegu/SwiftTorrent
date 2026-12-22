@@ -1,145 +1,88 @@
 import SwiftUI
-import AppKit
-import UniformTypeIdentifiers
 
 struct TorrentTableView: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.controlActiveState) private var controlActive
 
-    @AppStorage("confirmOnDelete") private var confirmOnDelete = true
     @AppStorage("colorByState") private var colorByState = true
     @AppStorage("alternatingRows") private var alternatingRows = true
     @AppStorage("dblDownloading") private var dblDownloading = 0
     @AppStorage("dblCompleted") private var dblCompleted = 1
 
-    @State private var renaming: Torrent.ID?
-    @State private var renameText = ""
-    @State private var newCategoryFor: Torrent.ID?
-    @State private var newCategoryText = ""
-    @State private var addingTagFor: Torrent.ID?
-    @State private var newTagText = ""
-    @State private var limiting: Torrent.ID?
-    @State private var deleting: Set<Torrent.ID>?
+    /// Which columns show, their order and width. Kept between launches.
+    @AppStorage("torrentListColumns") private var storedColumns = TableColumnCustomization<Torrent>()
     @State private var columnCustomization = TableColumnCustomization<Torrent>()
 
     var body: some View {
         table
             .contextMenu(forSelectionType: Torrent.ID.self) { ids in
-                contextMenu(for: ids)
+                if ids.isEmpty {
+                    Button("Open Torrent File…") { model.chooseTorrentFiles() }
+                    Button("Add Torrent Link…") { model.addLink() }
+                } else {
+                    TorrentActions(model: model, summary: model.summary(of: ids))
+                }
             } primaryAction: { ids in
-                if let torrent = primary(of: ids) { handleDoubleClick(torrent.id) }
+                if let id = model.summary(of: ids).primary { handleDoubleClick(id) }
             }
-            .alert("Rename Torrent", isPresented: presented($renaming)) {
-                TextField("Name", text: $renameText)
-                Button("Rename") { if let id = renaming { model.renameTorrent(id, name: renameText) }; renaming = nil }
-                Button("Cancel", role: .cancel) { renaming = nil }
-            }
-            .alert("New Category", isPresented: presented($newCategoryFor)) {
-                TextField("Category name", text: $newCategoryText)
-                Button("Create") {
-                    if let id = newCategoryFor, !newCategoryText.isEmpty {
-                        targets(for: id).forEach { model.setCategory($0, newCategoryText) }
-                    }
-                    newCategoryFor = nil
-                }
-                Button("Cancel", role: .cancel) { newCategoryFor = nil }
-            }
-            .alert("Add Tag", isPresented: presented($addingTagFor)) {
-                TextField("Tag", text: $newTagText)
-                Button("Add") {
-                    if let id = addingTagFor, !newTagText.isEmpty {
-                        targets(for: id).forEach { addTag($0, newTagText) }
-                    }
-                    addingTagFor = nil
-                }
-                Button("Cancel", role: .cancel) { addingTagFor = nil }
-            }
-            .confirmationDialog("Remove selected torrents?", isPresented: presented($deleting), presenting: deleting) { ids in
-                Button(ids.count > 1 ? "Remove \(ids.count) Torrents" : "Remove Torrent", role: .destructive) {
-                    ids.forEach { model.remove($0, deleteFiles: false) }
-                    model.selection.subtract(ids); deleting = nil
-                }
-                Button("Remove and Delete Files", role: .destructive) {
-                    ids.forEach { model.remove($0, deleteFiles: true) }
-                    model.selection.subtract(ids); deleting = nil
-                }
-                Button("Cancel", role: .cancel) { deleting = nil }
-            } message: { _ in
-                Text("\u{201C}Remove and Delete Files\u{201D} also erases the downloaded data from disk.")
-            }
-            .sheet(isPresented: presented($limiting)) {
-                if let id = limiting, let torrent = model.torrent(id) {
-                    TorrentLimitsSheet(torrentName: torrent.name,
-                        downloadKiB: Int(torrent.downloadLimit / 1024),
-                        uploadKiB: Int(torrent.uploadLimit / 1024),
-                        ratioLimit: torrent.ratioLimit,
-                        seedTimeLimit: torrent.seedTimeLimit,
-                        onApply: { down, up, ratio, seed in
-                            model.setDownloadLimit(id, kiB: down)
-                            model.setUploadLimit(id, kiB: up)
-                            model.setRatioLimit(id, ratio: ratio)
-                            model.setSeedTimeLimit(id, minutes: seed)
-                            limiting = nil
-                        },
-                        onCancel: { limiting = nil })
-                }
-            }
+            .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
+            .onAppear { columnCustomization = storedColumns }
+            .onChange(of: columnCustomization) { storedColumns = columnCustomization }
     }
 
     private var table: some View {
         @Bindable var model = model
 
-        return Table(model.filteredTorrents,
+        return Table(of: Torrent.self,
                      selection: $model.selection,
                      sortOrder: $model.torrentSort,
                      columnCustomization: $columnCustomization) {
             Group {
-                TableColumn("Name", value: \Torrent.name) { (t: Torrent) in nameCell(t) }
-                    .width(min: 220, ideal: 330)
+                TableColumn("Name", value: \Torrent.name) { (t: Torrent) in NameCell(name: t.name, state: t.state) }
+                    .width(min: 160, ideal: 200)
                     .customizationID("name")
 
                 TableColumn("#", value: \Torrent.queueSort) { (t: Torrent) in
                     Text(t.queueLabel).foregroundStyle(.secondary).monospacedDigit()
                 }
-                .width(min: 26, ideal: 34)
+                .width(min: 22, ideal: 22)
                 .customizationID("queue")
 
-                TableColumn("Size", value: \Torrent.size) { (t: Torrent) in Text(Format.size(t.size)) }
-                    .width(min: 60, ideal: 72)
+                TableColumn("Size", value: \Torrent.selectedSize) { (t: Torrent) in Text(Format.size(t.selectedSize)) }
+                    .width(min: 66, ideal: 66)
                     .customizationID("size")
 
-                TableColumn("Progress", value: \Torrent.progress) { (t: Torrent) in CustomProgressBar(value: t.progress, emphasized: emphasized(t)) }
-                    .width(min: 90, ideal: 120)
+                TableColumn("Progress", value: \Torrent.progress) { (t: Torrent) in CustomProgressBar(value: t.progress, fill: t.state.progressTint) }
+                    .width(min: 84, ideal: 96)
                     .customizationID("progress")
 
-                TableColumn("Status", value: \Torrent.statusSort) { (t: Torrent) in statusCell(t) }
-                    .width(min: 70, ideal: 100)
+                TableColumn("Status", value: \Torrent.statusSort) { (t: Torrent) in StatusCell(state: t.state, label: t.statusLabel, isTinted: colorByState) }
+                    .width(min: 82, ideal: 82)
                     .customizationID("status")
 
                 TableColumn("Seeds", value: \Torrent.seedsConnected) { (t: Torrent) in Text(t.seedsLabel).monospacedDigit() }
-                    .width(min: 60, ideal: 84)
+                    .width(min: 56, ideal: 56)
                     .customizationID("seeds")
             }
 
             Group {
                 TableColumn("Peers", value: \Torrent.peersConnected) { (t: Torrent) in Text(t.peersLabel).monospacedDigit() }
-                    .width(min: 60, ideal: 84)
+                    .width(min: 52, ideal: 52)
                     .customizationID("peers")
 
-                TableColumn("Down Speed", value: \Torrent.downloadSpeed) { (t: Torrent) in speedCell(t, t.downloadSpeed, color: QB.downloading) }
-                    .width(min: 80, ideal: 96)
+                TableColumn("Down Speed", value: \Torrent.downloadSpeed) { (t: Torrent) in SpeedCell(speed: t.downloadSpeed, tint: QB.downloading) }
+                    .width(min: 94, ideal: 94)
                     .customizationID("downSpeed")
 
-                TableColumn("Up Speed", value: \Torrent.uploadSpeed) { (t: Torrent) in speedCell(t, t.uploadSpeed, color: QB.seeding) }
-                    .width(min: 70, ideal: 90)
+                TableColumn("Up Speed", value: \Torrent.uploadSpeed) { (t: Torrent) in SpeedCell(speed: t.uploadSpeed, tint: QB.seeding) }
+                    .width(min: 76, ideal: 76)
                     .customizationID("upSpeed")
 
                 TableColumn("ETA", value: \Torrent.etaSort) { (t: Torrent) in Text(Format.eta(t.eta)) }
-                    .width(min: 50, ideal: 70)
+                    .width(min: 50, ideal: 50)
                     .customizationID("eta")
 
                 TableColumn("Ratio", value: \Torrent.ratio) { (t: Torrent) in Text(Format.ratio(t.ratio)).monospacedDigit() }
-                    .width(min: 44, ideal: 56)
+                    .width(min: 38, ideal: 38)
                     .customizationID("ratio")
             }
 
@@ -193,179 +136,164 @@ struct TorrentTableView: View {
                     .defaultVisibility(.hidden)
                     .customizationID("savePath")
             }
+
+            Group {
+                TableColumn("Total Size", value: \Torrent.size) { (t: Torrent) in Text(Format.size(t.size)).monospacedDigit() }
+                    .width(min: 70, ideal: 90)
+                    .defaultVisibility(.hidden)
+                    .customizationID("totalSize")
+
+                TableColumn("Popularity", value: \Torrent.popularity) { (t: Torrent) in Text(Format.ratio(t.popularity)).monospacedDigit() }
+                    .width(min: 60, ideal: 80)
+                    .defaultVisibility(.hidden)
+                    .customizationID("popularity")
+
+                TableColumn("Tracker", value: \Torrent.currentTracker) { (t: Torrent) in SecondaryText(t.currentTracker) }
+                    .width(min: 120, ideal: 200)
+                    .defaultVisibility(.hidden)
+                    .customizationID("tracker")
+
+                TableColumn("Down Limit", value: \Torrent.downloadLimit) { (t: Torrent) in Text(t.downloadLimit > 0 ? Format.speed(t.downloadLimit) : "∞").monospacedDigit() }
+                    .width(min: 70, ideal: 90)
+                    .defaultVisibility(.hidden)
+                    .customizationID("downLimit")
+
+                TableColumn("Up Limit", value: \Torrent.uploadLimit) { (t: Torrent) in Text(t.uploadLimit > 0 ? Format.speed(t.uploadLimit) : "∞").monospacedDigit() }
+                    .width(min: 70, ideal: 90)
+                    .defaultVisibility(.hidden)
+                    .customizationID("upLimit")
+
+                TableColumn("Session Download", value: \Torrent.sessionDownloaded) { (t: Torrent) in Text(Format.size(t.sessionDownloaded)).monospacedDigit() }
+                    .width(min: 90, ideal: 120)
+                    .defaultVisibility(.hidden)
+                    .customizationID("sessionDownload")
+
+                TableColumn("Session Upload", value: \Torrent.sessionUploaded) { (t: Torrent) in Text(Format.size(t.sessionUploaded)).monospacedDigit() }
+                    .width(min: 90, ideal: 110)
+                    .defaultVisibility(.hidden)
+                    .customizationID("sessionUpload")
+            }
+
+            Group {
+                TableColumn("Time Active", value: \Torrent.activeTime) { (t: Torrent) in Text(Format.eta(t.activeTime)).monospacedDigit() }
+                    .width(min: 70, ideal: 90)
+                    .defaultVisibility(.hidden)
+                    .customizationID("timeActive")
+
+                TableColumn("Incomplete Path", value: \Torrent.incompletePath) { (t: Torrent) in SecondaryText(t.incompletePath) }
+                    .width(min: 120, ideal: 200)
+                    .defaultVisibility(.hidden)
+                    .customizationID("incompletePath")
+
+                TableColumn("Completed", value: \Torrent.completedBytes) { (t: Torrent) in Text(Format.size(t.completedBytes)).monospacedDigit() }
+                    .width(min: 70, ideal: 90)
+                    .defaultVisibility(.hidden)
+                    .customizationID("completedBytes")
+
+                TableColumn("Ratio Limit", value: \Torrent.ratioLimitSort) { (t: Torrent) in Text(t.ratioLimitLabel).monospacedDigit() }
+                    .width(min: 60, ideal: 80)
+                    .defaultVisibility(.hidden)
+                    .customizationID("ratioLimit")
+
+                TableColumn("Last Seen Complete", value: \Torrent.lastSeenSort) { (t: Torrent) in SecondaryText(Format.date(t.lastSeenComplete)) }
+                    .width(min: 110, ideal: 150)
+                    .defaultVisibility(.hidden)
+                    .customizationID("lastSeenComplete")
+
+                TableColumn("Last Activity", value: \Torrent.lastActivitySort) { (t: Torrent) in SecondaryText(Format.date(t.lastActivity)) }
+                    .width(min: 110, ideal: 150)
+                    .defaultVisibility(.hidden)
+                    .customizationID("lastActivity")
+            }
+
+            Group {
+                TableColumn("Info Hash v1", value: \Torrent.infoHashV1) { (t: Torrent) in SecondaryText(t.infoHashV1) }
+                    .width(min: 120, ideal: 260)
+                    .defaultVisibility(.hidden)
+                    .customizationID("hashV1")
+
+                TableColumn("Info Hash v2", value: \Torrent.infoHashV2) { (t: Torrent) in SecondaryText(t.infoHashV2) }
+                    .width(min: 120, ideal: 260)
+                    .defaultVisibility(.hidden)
+                    .customizationID("hashV2")
+
+                TableColumn("Reannounce In", value: \Torrent.nextAnnounce) { (t: Torrent) in Text(t.state.isPaused ? "" : Format.eta(t.nextAnnounce)).monospacedDigit() }
+                    .width(min: 80, ideal: 100)
+                    .defaultVisibility(.hidden)
+                    .customizationID("reannounce")
+
+                TableColumn("Private", value: \Torrent.privateLabel) { (t: Torrent) in SecondaryText(t.privateLabel) }
+                    .width(min: 50, ideal: 60)
+                    .defaultVisibility(.hidden)
+                    .customizationID("private")
+            }
+        } rows: {
+            ForEach(model.filteredTorrents) { torrent in
+                TableRow(torrent).draggable(TorrentDrag(id: torrent.id))
+            }
         }
-        .tableStyle(.inset(alternatesRowBackgrounds: alternatingRows))
+        .tableStyle(.bordered(alternatesRowBackgrounds: alternatingRows))
         .font(.callout)
-    }
-
-    @ViewBuilder
-    private func contextMenu(for ids: Set<Torrent.ID>) -> some View {
-        if let torrent = primary(of: ids) {
-            let id = torrent.id
-            // State, queue, category and tag commands act on the whole selection (qBittorrent
-            // behaviour); the toggle/label state is read from the primary torrent.
-            if torrent.state.isPaused {
-                Button("Start") { ids.forEach { model.start($0) } }
-            } else {
-                Button("Stop") { ids.forEach { model.stop($0) } }
-            }
-            Button("Force Start") { ids.forEach { model.forceStart($0) } }
-            Divider()
-            Button("Force Recheck") { ids.forEach { model.forceRecheck($0) } }
-            Button("Force Reannounce") { ids.forEach { model.forceReannounce($0) } }
-            Menu("Queue") {
-                Button("Move to Top") { ids.forEach { model.queueMove($0, .top) } }
-                Button("Move Up") { ids.forEach { model.queueMove($0, .up) } }
-                Button("Move Down") { ids.forEach { model.queueMove($0, .down) } }
-                Button("Move to Bottom") { ids.forEach { model.queueMove($0, .bottom) } }
-            }
-            Divider()
-            // Single-target editors act on the primary (first selected in visible order).
-            Button("Set Location…") { chooseLocation(id) }
-            Button("Rename…") { renameText = torrent.name; renaming = id }
-            Toggle("Sequential Download", isOn: Binding(
-                get: { torrent.sequential },
-                set: { v in ids.forEach { model.setSequential($0, enabled: v) } }))
-            Toggle("Download First and Last Pieces First", isOn: Binding(
-                get: { torrent.firstLastPiece },
-                set: { v in ids.forEach { model.setFirstLastPiece($0, enabled: v) } }))
-
-            Menu("Category") {
-                Button("None") { ids.forEach { model.setCategory($0, "") } }
-                if !model.categoryNames.isEmpty { Divider() }
-                ForEach(model.categoryNames, id: \.self) { name in
-                    Button(name) { ids.forEach { model.setCategory($0, name) } }
-                }
-                Divider()
-                Button("New Category…") { newCategoryText = ""; newCategoryFor = id }
-            }
-            Menu("Tags") {
-                ForEach(model.tagNames, id: \.self) { tag in
-                    Toggle(tag, isOn: Binding(
-                        get: { torrent.tags.contains(tag) },
-                        set: { _ in ids.forEach { toggleTag($0, tag) } }))
-                }
-                if !model.tagNames.isEmpty { Divider() }
-                Button("Add Tag…") { newTagText = ""; addingTagFor = id }
-            }
-            Button("Torrent Limits…") { limiting = id }
-            Divider()
-            Button("Copy Magnet Link") { copyToPasteboard(model.magnetLink(id) ?? "") }
-            Button("Export .torrent…") { exportTorrent(id) }
-            Button("Open Destination Folder") { openFolder(torrent.savePath) }
-            Divider()
-            Button(ids.count > 1 ? "Remove \(ids.count) Torrents…" : "Remove…", role: .destructive) {
-                if confirmOnDelete { deleting = ids } else { ids.forEach { model.remove($0, deleteFiles: false) } }
-            }
-        }
-    }
-
-    /// The deterministic primary target of a selection: the first selected torrent in visible
-    /// order (matches `model.selectedTorrent`), not `Set.first`, which is unordered.
-    private func primary(of ids: Set<Torrent.ID>) -> Torrent? {
-        model.filteredTorrents.first { ids.contains($0.id) }
-    }
-
-    /// The torrents an alert (New Category / Add Tag) should apply to: the whole selection
-    /// when the acting row is part of it, otherwise just that row.
-    private func targets(for id: Torrent.ID) -> [Torrent.ID] {
-        model.selection.contains(id) ? Array(model.selection) : [id]
-    }
-
-    /// When a row is selected and the window is active, the system paints the emphasized
-    /// (blue) selection highlight and expects white content. The qB status tints would
-    /// clash with it (blue text on blue, etc.), so swap them for the emphasized-selection
-    /// text color in that case; otherwise keep the tint.
-    private func emphasized(_ torrent: Torrent) -> Bool {
-        model.selection.contains(torrent.id)
-    }
-
-    private func rowColor(_ torrent: Torrent, _ tint: Color) -> Color {
-        emphasized(torrent) ? Color(nsColor: .alternateSelectedControlTextColor) : tint
-    }
-
-    @ViewBuilder
-    private func nameCell(_ torrent: Torrent) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: torrent.state.symbol)
-//                .foregroundStyle(rowColor(torrent, torrent.state.tint))
-                .imageScale(.small)
-            Text(torrent.name)
-//                .foregroundStyle(rowColor(torrent, colorByState && torrent.state.isDownloading ? QB.downloading : .primary))
-                .lineLimit(1)
-        }
-    }
-
-    @ViewBuilder
-    private func statusCell(_ torrent: Torrent) -> some View {
-        Text(torrent.state.displayName)
-//            .foregroundStyle(rowColor(torrent, colorByState ? torrent.state.tint : .primary))
-            .lineLimit(1)
-    }
-
-    @ViewBuilder
-    private func speedCell(_ torrent: Torrent, _ speed: Int64, color: Color) -> some View {
-        Text(Format.speed(speed))
-//            .foregroundStyle(rowColor(torrent, colorByState && speed > 0 ? color : .primary))
-            .monospacedDigit()
+        .compactTable(growing: "Name")
     }
 
     private func handleDoubleClick(_ id: Torrent.ID) {
         guard let torrent = model.torrent(id) else { return }
         let completed = torrent.progress >= 1.0
         switch completed ? dblCompleted : dblDownloading {
-        case 1: openFolder(torrent.savePath)
+        case 1: model.showInFinder(id)
         case 2: break
-        default: if torrent.state.isPaused { model.start(id) } else { model.stop(id) }
+        default: if torrent.state.isPaused { model.start([id]) } else { model.stop([id]) }
         }
     }
+}
 
-    // MARK: - Helpers
+private struct SecondaryText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
 
-    private func presented<T>(_ binding: Binding<T?>) -> Binding<Bool> {
-        Binding(get: { binding.wrappedValue != nil }, set: { if !$0 { binding.wrappedValue = nil } })
+    var body: some View { Text(text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(text) }
+}
+
+private struct NameCell: View {
+    let name: String
+    let state: TorrentState
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: state.symbol)
+                .foregroundStyle(RowTint(color: state.tint))
+                .frame(width: 16)
+                .accessibilityLabel(state.displayName)
+            Text(name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .help(name)
     }
+}
 
-    private func addTag(_ id: Torrent.ID, _ tag: String) {
-        guard let torrent = model.torrent(id) else { return }
-        var tags = torrent.tags
-        if !tags.contains(tag) { tags.append(tag) }
-        model.setTags(id, tags.sorted())
+private struct StatusCell: View {
+    let state: TorrentState
+    let label: String
+    let isTinted: Bool
+
+    var body: some View {
+        Text(label)
+            .foregroundStyle(RowTint(color: isTinted ? state.tint : .primary))
+            .lineLimit(1)
     }
+}
 
-    private func toggleTag(_ id: Torrent.ID, _ tag: String) {
-        guard let torrent = model.torrent(id) else { return }
-        var tags = torrent.tags
-        if let index = tags.firstIndex(of: tag) { tags.remove(at: index) } else { tags.append(tag) }
-        model.setTags(id, tags.sorted())
-    }
+/// Speeds of zero step back, so the torrents that are moving stand out.
+private struct SpeedCell: View {
+    let speed: Int64
+    let tint: Color
 
-    private func exportTorrent(_ id: Torrent.ID) {
-        guard let torrent = model.torrent(id) else { return }
-        let panel = NSSavePanel()
-        panel.nameFieldStringValue = torrent.name + ".torrent"
-        if let type = UTType(filenameExtension: "torrent") { panel.allowedContentTypes = [type] }
-        if panel.runModal() == .OK, let url = panel.url { _ = model.exportTorrent(id, to: url.path) }
-    }
-
-    private func chooseLocation(_ id: Torrent.ID) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        if let torrent = model.torrent(id) { panel.directoryURL = URL(fileURLWithPath: torrent.savePath) }
-        if panel.runModal() == .OK, let url = panel.url { model.setLocation(id, path: url.path) }
-    }
-
-    private func copyToPasteboard(_ string: String) {
-        guard !string.isEmpty else { return }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        pasteboard.setString(string, forType: .string)
-    }
-
-    private func openFolder(_ path: String) {
-        guard !path.isEmpty else { return }
-        NSWorkspace.shared.open(URL(fileURLWithPath: path))
+    var body: some View {
+        Text(Format.speed(speed))
+            .foregroundStyle(speed > 0 ? AnyShapeStyle(RowTint(color: tint)) : AnyShapeStyle(.tertiary))
+            .monospacedDigit()
     }
 }
 

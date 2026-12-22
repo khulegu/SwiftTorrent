@@ -1,79 +1,50 @@
 import SwiftUI
 
-struct MainToolbar: ToolbarContent {
-    @Bindable var model: AppModel
-    var onAddFile: () -> Void
-    var onAddLink: () -> Void
-    var onPreferences: () -> Void
+/// The window's toolbar. View > Customize Toolbar… lets people rearrange it, so every item has
+/// a stable id and a real label.
+struct MainToolbar: CustomizableToolbarContent {
+    let model: AppModel
 
-    var body: some ToolbarContent {
-        ToolbarItemGroup(placement: .navigation) {
-            Button(action: onAddFile) { Image(systemName: "document.badge.plus") }
-                .help("Add Torrent File")
-            Button(action: onAddLink) { Image(systemName: "link") }
-                .help("Add Torrent Link")
-            Button { model.removeSelected(deleteFiles: false) } label: { Image(systemName: "trash") }
-                .help("Delete")
-                .disabled(model.selection.isEmpty)
+    private var selection: SelectionSummary { model.selectionSummary }
+
+    var body: some CustomizableToolbarContent {
+        ToolbarItem(id: "open") {
+            Button("Open File", systemImage: "doc.badge.plus") { model.chooseTorrentFiles() }
+                .help("Add a torrent file")
         }
-
-        ToolbarItemGroup(placement: .navigation) {
-            Button { model.resumeSelected() } label: { Image(systemName: "play.fill") }
-                .help("Resume")
-                .disabled(model.selection.isEmpty)
-            Button { model.pauseSelected() } label: { Image(systemName: "pause.fill") }
-                .help("Pause")
-                .disabled(model.selection.isEmpty)
+        ToolbarItem(id: "link") {
+            Button("Add Link", systemImage: "link") { model.addLink() }
+                .help("Add a magnet link or the address of a torrent file")
         }
-
-        ToolbarItemGroup(placement: .navigation) {
-            Button(action: onPreferences) { Image(systemName: "gearshape") }
-                .help("Preferences")
+        ToolbarItem(id: "start") {
+            Button("Start", systemImage: "play.fill") { model.start(selection.ids) }
+                .help("Start the selected torrents")
+                .disabled(!selection.canStart)
         }
-
-        ToolbarItemGroup(placement: .primaryAction) {
-            searchField
-            filterByMenu
-            altSpeedButton
+        ToolbarItem(id: "stop") {
+            Button("Stop", systemImage: "stop.fill") { model.stop(selection.ids) }
+                .help("Stop the selected torrents")
+                .disabled(!selection.canStop)
         }
-    }
-
-    private var searchField: some View {
-        NativeSearchField(text: $model.searchText, placeholder: "Filter torrents...")
-            .frame(width: 200)
-    }
-
-    private var filterByMenu: some View {
-        HStack(spacing: 5) {
-            Picker("Filter by:", selection: $model.filterField) {
-                ForEach(FilterField.allCases) { field in
-                    Text(field.rawValue).tag(field)
-                }
-            }
-//            .labelsHidden()
-//            .fixedSize()
+        ToolbarItem(id: "remove") {
+            Button("Remove", systemImage: "trash") { model.requestRemoval(selection.ids) }
+                .help("Remove the selected torrents")
+                .disabled(selection.isEmpty)
         }
-    }
-
-    private var altSpeedButton: some View {
-        Button {
-            model.alternativeSpeedLimits.toggle()
-        } label: {
-            Image(systemName: model.alternativeSpeedLimits ? "tortoise.fill" : "tortoise")
-                .foregroundStyle(model.alternativeSpeedLimits ? Color.orange : Color.primary)
+        ToolbarItem(id: "finder") {
+            Button("Show in Finder", systemImage: "folder") { if let id = selection.primary { model.showInFinder(id) } }
+                .help("Show the selected torrent in Finder")
+                .disabled(selection.isEmpty || model.isRemote)
         }
-        .help(model.alternativeSpeedLimits
-              ? "Alternative speed limits: on (click to use normal limits)"
-              : "Alternative speed limits: off (click to throttle)")
+        .defaultCustomization(.hidden)
+        ToolbarItem(id: "details") {
+            Button("Details", systemImage: "rectangle.bottomthird.inset.filled") { model.showsDetailPanel.toggle() }
+                .help("Show or hide the details of the selected torrent")
+        }
     }
 }
 
 #Preview {
-    NavigationStack {
-        Color.clear
-            .toolbar {
-                MainToolbar(model: AppModel(), onAddFile: {}, onAddLink: {}, onPreferences: {})
-            }
-    }
-    .frame(width: 700, height: 160)
+    NavigationStack { Color.clear.toolbar(id: "preview") { MainToolbar(model: AppModel()) } }
+        .frame(width: 700, height: 160)
 }

@@ -4,26 +4,40 @@ struct DetailPanelView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
+
         VStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Picker("Details", selection: $model.selectedDetailTab) {
+                ForEach(DetailTab.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity)
 
             Divider()
-            DetailTabBar()
+            DetailTabContent()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(nsColor: .controlBackgroundColor))
     }
+}
 
-    @ViewBuilder
-    private var content: some View {
-        if let torrent = model.selectedTorrent {
+private struct DetailTabContent: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.selectedDetailTab == .speed {
+            SpeedTabView()   // the whole session's, so it needs no torrent
+        } else if let torrent = model.selectedTorrent {
             switch model.selectedDetailTab {
             case .general: GeneralTabView(torrent: torrent)
             case .trackers: TrackersTabView(torrent: torrent)
             case .peers: PeersTabView(torrent: torrent)
-            case .httpSources: HTTPSourcesTabView()
+            case .httpSources: HTTPSourcesTabView(torrent: torrent)
             case .content: ContentTabView()
-            case .speed: SpeedTabView()
+            case .speed: EmptyView()
             }
         } else {
             ContentUnavailableView("No Torrent Selected",

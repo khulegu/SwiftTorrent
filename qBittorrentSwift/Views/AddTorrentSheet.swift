@@ -16,6 +16,9 @@ struct AddRequest: Identifiable {
 struct AddTorrentSheet: View {
     @Environment(AppModel.self) private var model
 
+    /// The server it is for, nil for this Mac. Then the folders are the server's, so they are
+    /// typed, and the choices start as the server has them.
+    var remote: RemoteEngine?
     var onAdd: (_ source: String, _ isFile: Bool, _ options: AddOptions) -> Void
     var onCancel: () -> Void
 
@@ -23,7 +26,13 @@ struct AddTorrentSheet: View {
     @State private var torrentFilePath: String?
     @State private var inspection: AddInspection?
 
-    @State private var manualMode = true
+    @State private var manualMode: Bool
+    @State private var torrentName = ""
+    @State private var usesIncompletePath: Bool
+    @State private var incompletePath: String
+    @State private var stopCondition: StopCondition
+    /// The torrent file made from a magnet link's metadata, once that has arrived.
+    @State private var fetchedFile: String?
     @State private var savePath: String
     @State private var rememberPath = false
     @State private var category: String
@@ -34,6 +43,8 @@ struct AddTorrentSheet: View {
     @State private var tagsText = ""
     @State private var startTorrent: Bool
     @State private var sequential = false
+    @State private var firstLastPiece = false
+    @State private var topOfQueue: Bool
     @State private var skipHashCheck = false
     @State private var preallocate: Bool
     @State private var contentLayout: TorrentContentLayout
@@ -41,18 +52,26 @@ struct AddTorrentSheet: View {
     @State private var deselected: Set<AddFile.ID> = []
 
     init(request: AddRequest,
+         remote: RemoteEngine? = nil,
          onAdd: @escaping (_ source: String, _ isFile: Bool, _ options: AddOptions) -> Void,
          onCancel: @escaping () -> Void) {
+        self.remote = remote
         self.onAdd = onAdd
         self.onCancel = onCancel
+        let defaults = remote?.addDefaults ?? .defaults
         self._text = State(initialValue: request.magnet)
         self._torrentFilePath = State(initialValue: request.filePath)
         let last = TorrentSettings.lastSavePath
-        self._savePath = State(initialValue: last.isEmpty ? TorrentSettings.downloadPath : last)
-        self._category = State(initialValue: TorrentSettings.defaultCategory)
-        self._startTorrent = State(initialValue: !TorrentSettings.addStopped)
-        self._preallocate = State(initialValue: TorrentSettings.preallocate)
-        self._contentLayout = State(initialValue: TorrentContentLayout(rawValue: TorrentSettings.defaultContentLayout) ?? .original)
+        self._savePath = State(initialValue: remote?.defaultSavePath ?? (last.isEmpty ? TorrentSettings.downloadPath : last))
+        self._category = State(initialValue: defaults.category)
+        self._manualMode = State(initialValue: !defaults.isAutoManaged)
+        self._usesIncompletePath = State(initialValue: remote == nil ? TorrentSettings.incompletePath != nil : defaults.incompletePath != nil)
+        self._incompletePath = State(initialValue: remote == nil ? TorrentSettings.text("incompletePath") : defaults.incompletePath ?? "")
+        self._stopCondition = State(initialValue: defaults.stopCondition)
+        self._topOfQueue = State(initialValue: defaults.topOfQueue)
+        self._startTorrent = State(initialValue: !defaults.startStopped)
+        self._preallocate = State(initialValue: defaults.preallocate)
+        self._contentLayout = State(initialValue: defaults.contentLayout)
     }
 
     var body: some View {
@@ -83,7 +102,8 @@ struct AddTorrentSheet: View {
         }
         .onChange(of: torrentFilePath) { refresh() }
         .onChange(of: text) { refresh() }
-        .onChange(of: manualMode) { if !manualMode { savePath = TorrentSettings.downloadPath } }
+        .task(id: inspection?.infoHash) { await fetchMetadata() }
+        .onChange(of: manualMode) { if !manualMode { savePath = defaultPath } }
     }
 
     // MARK: - Header
@@ -118,7 +138,7 @@ struct AddTorrentSheet: View {
     // MARK: - Form sections
 
     private var saveSection: some View {
-        Section("Save Location") {
+        Section(remote.map { "Save Location on \($0.server.displayName)" } ?? "Save Location") {
             Picker("Torrent management", selection: $manualMode) {
                 Text("Automatic").tag(false)
                 Text("Manual").tag(true)
@@ -126,17 +146,34 @@ struct AddTorrentSheet: View {
             HStack(spacing: 8) {
                 Text("Save to").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                 TextField("", text: $savePath)
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .disabled(!manualMode)
-                Button { chooseFolder() } label: { Image(systemName: "folder") }
-                    .disabled(!manualMode)
+                if remote == nil {
+                    Button { chooseFolder() } label: { Image(systemName: "folder") }
+                        .disabled(!manualMode)
+                }
             }
-            Toggle("Remember last used save path", isOn: $rememberPath)
+            Toggle("Keep incomplete files in another folder", isOn: $usesIncompletePath)
+            if usesIncompletePath {
+                if remote == nil {
+                    FolderField(title: "Incomplete", path: $incompletePath)
+                } else {
+                    TextField("Incomplete", text: $incompletePath)
+                }
+            }
+            if remote == nil { Toggle("Remember last used save path", isOn: $rememberPath) }
         }
     }
 
     private var optionsSection: some View {
         Section("Torrent Options") {
+            HStack(spacing: 8) {
+                Text("Name").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                TextField("", text: $torrentName, prompt: Text(inspection?.name ?? "As in the torrent"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+            }
             Picker("Category", selection: categorySelection) {
                 Text("None").tag("")
                 ForEach(model.categoryNames, id: \.self) { Text($0).tag($0) }
@@ -147,22 +184,29 @@ struct AddTorrentSheet: View {
                 HStack(spacing: 8) {
                     Text("Name").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                     TextField("", text: $category, prompt: Text("New category"))
+                    .labelsHidden()
                         .textFieldStyle(.roundedBorder)
                 }
             }
-            Toggle("Set as default category", isOn: $setDefaultCategory)
+            if remote == nil { Toggle("Set as default category", isOn: $setDefaultCategory) }
             HStack(spacing: 8) {
                 Text("Tags").foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
                 TextField("", text: $tagsText, prompt: Text("Comma-separated"))
+                    .labelsHidden()
                     .textFieldStyle(.roundedBorder)
             }
             Picker("Content layout", selection: $contentLayout) {
                 ForEach(TorrentContentLayout.allCases) { Text($0.label).tag($0) }
             }
             Toggle("Start torrent", isOn: $startTorrent)
+            if startTorrent {
+                Picker("Stop when", selection: $stopCondition) { ForEach(StopCondition.allCases) { Text($0.label).tag($0) } }
+            }
+            Toggle("Add to top of queue", isOn: $topOfQueue)
             Toggle("Download in sequential order", isOn: $sequential)
+            Toggle("Download first and last pieces first", isOn: $firstLastPiece)
             Toggle("Skip hash check", isOn: $skipHashCheck)
-            Toggle("Pre-allocate disk space", isOn: $preallocate)
+            if remote == nil { Toggle("Pre-allocate disk space", isOn: $preallocate) }
         }
     }
 
@@ -183,8 +227,8 @@ struct AddTorrentSheet: View {
     private var fileList: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button("Select All") { deselected.removeAll() }
-                Button("Select None") { deselected = Set((inspection?.files ?? []).map(\.id)) }
+                Button("Select All") { deselected.subtract(files.map(\.id)) }
+                Button("Select None") { deselected = Set(files.map(\.id)) }
                 Spacer()
                 TextField("Filter files…", text: $fileFilter)
                     .textFieldStyle(.roundedBorder)
@@ -210,9 +254,16 @@ struct AddTorrentSheet: View {
                 .listStyle(.inset(alternatesRowBackgrounds: true))
             } else {
                 VStack(spacing: 6) {
-                    if source != nil { ProgressView().controlSize(.small) }
-                    Text(metadataText).foregroundStyle(.secondary)
+                    if source != nil, canFetchMetadata { ProgressView().controlSize(.small) }
+                    Text(source == nil ? "No torrent yet" : canFetchMetadata ? "Looking for the file list…" : "The file list isn\u{2019}t known yet")
+                    if source != nil {
+                        Text("A magnet link has no file list, so it has to come from a peer. You can add the torrent without waiting.")
+                            .font(.callout)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 260)
+                    }
                 }
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -223,7 +274,8 @@ struct AddTorrentSheet: View {
     private var footer: some View {
         HStack {
             Spacer()
-            Button("Cancel", role: .cancel) { onCancel() }.keyboardShortcut(.cancelAction)
+            if inspection?.hasMetadata == true, fetchedFile != nil { Button("Save Torrent File…", action: saveTorrentFile) }
+            Button("Cancel", role: .cancel) { stopFetching(); onCancel() }.keyboardShortcut(.cancelAction)
             Button("Add") { add() }.keyboardShortcut(.defaultAction).disabled(source == nil)
         }
     }
@@ -253,15 +305,20 @@ struct AddTorrentSheet: View {
         )
     }
 
-    private var metadataText: String { source == nil ? "—" : "Retrieving metadata…" }
+    private var metadataText: String { source == nil ? "—" : "Not known yet" }
 
     private var files: [AddFile] {
-        let all = inspection?.files ?? []
+        let all = (inspection?.files ?? []).filter { !$0.isPadding }
         guard !fileFilter.isEmpty else { return all }
         return all.filter { $0.name.localizedCaseInsensitiveContains(fileFilter) }
     }
 
+    private var defaultPath: String { remote?.defaultSavePath ?? TorrentSettings.downloadPath }
+    /// A server can look for the files of a magnet link from version 5.1.4 on.
+    private var canFetchMetadata: Bool { remote?.fetchesMetadata ?? true }
+
     private var freeSpace: Int64 {
+        if let remote { return remote.freeSpace ?? 0 }
         let path = manualMode ? savePath : TorrentSettings.downloadPath
         let values = try? URL(fileURLWithPath: path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
         return Int64(values?.volumeAvailableCapacityForImportantUsage ?? 0)
@@ -278,19 +335,60 @@ struct AddTorrentSheet: View {
     }
 
     private func refresh() {
+        stopFetching()
+        fetchedFile = nil
         guard let source else { inspection = nil; return }
         inspection = model.inspect(source.value, isFile: source.isFile)
-        deselected.removeAll()
+        leaveOutExcludedFiles()
+    }
+
+    private func leaveOutExcludedFiles() {
+        guard remote == nil else { deselected = []; return }   // the server has its own list
+        let excluded = FileNamePatterns(TorrentSettings.excludedFileNames)
+        deselected = Set((inspection?.files ?? []).filter { excluded.matches($0.path) }.map(\.id))
+    }
+
+    /// Asks the network for a magnet link's file list while the dialog is open.
+    private func fetchMetadata() async {
+        guard let source, !source.isFile, source.value.lowercased().hasPrefix("magnet:"),
+              let inspection, !inspection.hasMetadata, inspection.existingID == nil else { return }
+        model.engine.startMetadataFetch(source.value)
+        while !Task.isCancelled {
+            if let file = model.engine.metadataFile(for: inspection.infoHash), let found = model.inspect(file, isFile: true) {
+                fetchedFile = file
+                self.inspection = found
+                leaveOutExcludedFiles()
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
+    private func stopFetching() { if let hash = inspection?.infoHash, fetchedFile == nil { model.engine.cancelMetadataFetch(hash) } }
+
+    private func saveTorrentFile() {
+        guard let fetchedFile else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = (inspection?.name ?? "download") + ".torrent"
+        panel.allowedContentTypes = [.torrent]
+        if panel.runModal() == .OK, let url = panel.url { try? Data(contentsOf: URL(fileURLWithPath: fetchedFile)).write(to: url) }
     }
 
     private func add() {
         guard let source else { return }
-        var options = AddOptions(savePath: manualMode ? savePath : TorrentSettings.downloadPath,
+        stopFetching()
+        var options = AddOptions(savePath: manualMode ? savePath : nil,
                                  startStopped: !startTorrent,
                                  sequential: sequential,
                                  skipHashCheck: skipHashCheck,
                                  preallocate: preallocate)
         options.contentLayout = contentLayout
+        options.firstLastPiece = firstLastPiece
+        options.topOfQueue = topOfQueue
+        options.isAutoManaged = !manualMode
+        options.incompletePath = usesIncompletePath ? incompletePath : ""
+        options.stopCondition = startTorrent ? stopCondition : .none
+        options.name = torrentName.trimmingCharacters(in: .whitespaces)
         options.category = category.trimmingCharacters(in: .whitespaces)
         options.tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         if let all = inspection?.files, !all.isEmpty {
@@ -298,14 +396,14 @@ struct AddTorrentSheet: View {
         }
         if rememberPath { UserDefaults.standard.set(savePath, forKey: "lastSavePath") }
         if setDefaultCategory { UserDefaults.standard.set(options.category, forKey: "defaultCategory") }
-        onAdd(source.value, source.isFile, options)
+        if let fetchedFile { onAdd(fetchedFile, true, options) } else { onAdd(source.value, source.isFile, options) }
     }
 
     private func chooseTorrentFile() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
-        if let type = UTType(filenameExtension: "torrent") { panel.allowedContentTypes = [type] }
+        panel.allowedContentTypes = [.torrent]
         if panel.runModal() == .OK, let url = panel.url { torrentFilePath = url.path }
     }
 

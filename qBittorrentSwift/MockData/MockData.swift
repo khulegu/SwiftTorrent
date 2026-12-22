@@ -4,7 +4,13 @@ import Foundation
 /// that returns the same models is the whole job of wiring up the backend later.
 enum MockData {
     static func make() -> (torrents: [Torrent], speedHistory: [SpeedSample]) {
-        (torrents: [rickAndMorty(), ubuntu(), debian()], speedHistory: speedHistory())
+        let torrents = [rickAndMorty(), ubuntu(), debian()].map { torrent in
+            var torrent = torrent
+            torrent.pieceMap = pieceMap(progress: torrent.progress)
+            torrent.availability = torrent.progress >= 1 ? 0 : 6.42
+            return torrent
+        }
+        return (torrents: torrents, speedHistory: speedHistory())
     }
 
     // The torrent from the reference screenshot, selected by default.
@@ -101,13 +107,25 @@ enum MockData {
 
     private static func defaultTrackers(seeds: Int, leeches: Int) -> [TrackerInfo] {
         [
-            TrackerInfo(tier: "", url: "** [DHT] **", status: .working, peers: 0, seeds: seeds, leeches: leeches, downloaded: 0, message: ""),
-            TrackerInfo(tier: "", url: "** [PeX] **", status: .working, peers: 0, seeds: 0, leeches: 0, downloaded: 0, message: ""),
-            TrackerInfo(tier: "", url: "** [LSD] **", status: .working, peers: 0, seeds: 0, leeches: 0, downloaded: 0, message: ""),
-            TrackerInfo(tier: "0", url: "udp://tracker.opentrackr.org:1337/announce", status: .working, peers: leeches, seeds: seeds, leeches: leeches, downloaded: 318, message: ""),
-            TrackerInfo(tier: "1", url: "udp://open.demonii.com:1337/announce", status: .updating, peers: 0, seeds: 0, leeches: 0, downloaded: 0, message: ""),
-            TrackerInfo(tier: "2", url: "udp://exodus.desync.com:6969/announce", status: .notWorking, peers: 0, seeds: 0, leeches: 0, downloaded: 0, message: "Connection timed out")
+            TrackerInfo(tier: "", url: "** [DHT] **", status: .working, message: ""),
+            TrackerInfo(tier: "", url: "** [PeX] **", status: .working, message: ""),
+            TrackerInfo(tier: "", url: "** [LSD] **", status: .working, message: ""),
+            TrackerInfo(tier: "0", url: "udp://tracker.opentrackr.org:1337/announce", status: .working, seeds: seeds, leeches: leeches, downloaded: 318, message: ""),
+            TrackerInfo(tier: "1", url: "udp://open.demonii.com:1337/announce", status: .updating, message: ""),
+            TrackerInfo(tier: "2", url: "udp://exodus.desync.com:6969/announce", status: .notWorking, message: "Connection timed out")
         ]
+    }
+
+    /// Pieces as a real download leaves them: a solid run, scattered pieces, a few in flight.
+    private static func pieceMap(progress: Double, count: Int = 900) -> PieceMap {
+        let states = (0..<count).map { i -> UInt8 in
+            let place = Double(i) / Double(count)
+            if progress >= 1 || place < progress * 0.6 { return 1 }
+            if (i * 7919) % 1000 < Int(progress * 450) { return 1 }
+            return i % 97 == 0 ? 2 : 0
+        }
+        let peers = (0..<count).map { UInt8(8 + 6 * sin(Double($0) / 40) + 3 * sin(Double($0) / 7)) }
+        return PieceMap(states: Data(states), peers: progress >= 1 ? Data() : Data(peers))
     }
 
     private static func samplePeers() -> [Peer] {

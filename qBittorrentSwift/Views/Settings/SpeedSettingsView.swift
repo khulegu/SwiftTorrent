@@ -5,6 +5,10 @@ struct SpeedSettingsView: View {
     @AppStorage("globalUploadKiB") private var globalUploadKiB = 0
     @AppStorage("altDownloadKiB") private var altDownloadKiB = 50
     @AppStorage("altUploadKiB") private var altUploadKiB = 10
+    @AppStorage("altScheduleEnabled") private var scheduleEnabled = false
+    @AppStorage("altScheduleStart") private var scheduleStart = 8 * 60
+    @AppStorage("altScheduleEnd") private var scheduleEnd = 20 * 60
+    @AppStorage("altScheduleDays") private var scheduleDays = 0
     @AppStorage("rateLimitOverhead") private var rateLimitOverhead = true
     @AppStorage("rateLimitUTP") private var rateLimitUTP = true
     @AppStorage("rateLimitLAN") private var rateLimitLAN = false
@@ -39,9 +43,17 @@ struct SpeedSettingsView: View {
               }) {
                 RateField(label: "Download:", valueKiB: $altDownloadKiB, systemImage: "arrow.down")
                 RateField(label: "Upload:", valueKiB: $altUploadKiB, systemImage: "arrow.up")
-                Text("Used while the toolbar throttle (turtle) is on. Scheduling is coming soon.")
+                Text("Used while the turtle in the status bar is on.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                Toggle("Schedule the use of alternative rate limits", isOn: $scheduleEnabled)
+                if scheduleEnabled {
+                    DatePicker("From:", selection: time($scheduleStart), displayedComponents: .hourAndMinute)
+                    DatePicker("To:", selection: time($scheduleEnd), displayedComponents: .hourAndMinute)
+                    Picker("When:", selection: $scheduleDays) {
+                        ForEach(AltSpeedSchedule.Days.allCases) { Text($0.label).tag($0.rawValue) }
+                    }
+                }
             }
 
             Section(
@@ -64,6 +76,16 @@ struct SpeedSettingsView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    /// Minutes after midnight, as the date a time picker works with.
+    private func time(_ minutes: Binding<Int>) -> Binding<Date> {
+        Binding(
+            get: { Calendar.current.date(bySettingHour: minutes.wrappedValue / 60, minute: minutes.wrappedValue % 60, second: 0, of: .now) ?? .now },
+            set: {
+                let parts = Calendar.current.dateComponents([.hour, .minute], from: $0)
+                minutes.wrappedValue = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+            })
     }
 }
 

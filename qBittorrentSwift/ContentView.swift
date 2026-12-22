@@ -1,144 +1,142 @@
 import SwiftUI
-import AppKit
 import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
 
-    @State private var addRequest: AddRequest?
-    @State private var pendingMerge: PendingMerge?
-    @State private var dropTargeted = false
-
-    private struct PendingMerge: Identifiable {
-        let id = UUID()
-        let torrentID: Torrent.ID
-        let name: String
-        let trackers: [String]
-    }
-
     var body: some View {
-          NavigationSplitView {
-              SidebarView()
-                  .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
-          } detail: {
+        @Bindable var model = model
+
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
+        } detail: {
+            // Below, not an inset: a split view runs under insets, and the bar hid the last line.
             VStack(spacing: 0) {
-                VSplitView {
-                    TorrentTableView()
-                        .frame(minHeight: 160)
-                        .overlay {
-                            if dropTargeted {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .strokeBorder(Color.accentColor, lineWidth: 3)
-                                    .padding(2)
-                                    .allowsHitTesting(false)
-                            }
-                        }
-                        .dropDestination(for: URL.self) { urls, _ in handleDrop(urls) } isTargeted: { dropTargeted = $0 }
-                    DetailPanelView()
-                        .frame(minHeight: 220)
-                }
-                Divider()
+                MainPane()
                 StatusBarView()
             }
-          }
-          .toolbar {
-            MainToolbar(
-                model: model,
-                onAddFile: { chooseTorrentFile() },
-                onAddLink: { addRequest = AddRequest() },
-                onPreferences: { openSettings() }
-            )
-          }
-        .onPasteCommand(of: [UTType.plainText, UTType.url]) { _ in pasteMagnet() }
-        .navigationTitle("SwiftTorrent")
+            .navigationTitle(model.sidebar.title)
+            .navigationSubtitle(model.remote?.server.displayName ?? "")
+        }
+        .toolbar(id: "main") { MainToolbar(model: model) }
+        .searchable(text: $model.searchText, isPresented: $model.isSearching, placement: .toolbar, prompt: "Filter Torrents")
+        .searchScopes($model.filterField, activation: .onSearchPresentation) {
+            ForEach(FilterField.allCases) { Text($0.rawValue).tag($0) }
+        }
+        .onPasteCommand(of: [UTType.plainText, UTType.url]) { _ in model.paste() }
+        .onOpenURL { model.open([$0]) }
+        .modifier(TorrentPrompts(model: model))
         .onAppear {
-            if ProcessInfo.processInfo.environment["QBT_OPEN_SETTINGS"] != nil {
-                Task { openSettings() }
-            }
-            if let file = ProcessInfo.processInfo.environment["QBT_ADD_FILE"] {
-                addRequest = AddRequest(filePath: file)
-            }
-        }
-        .onOpenURL { url in
-            guard url.scheme?.lowercased() == "magnet" else { return }
-            addRequest = AddRequest(magnet: url.absoluteString)
-        }
-        .sheet(item: $addRequest) { request in
-            AddTorrentSheet(
-                request: request,
-                onAdd: { source, isFile, options in handleAdd(source, isFile: isFile, options: options) },
-                onCancel: { addRequest = nil }
-            )
-        }
-        .confirmationDialog(
-            "Already in the transfer list",
-            isPresented: Binding(get: { pendingMerge != nil }, set: { if !$0 { pendingMerge = nil } }),
-            presenting: pendingMerge
-        ) { merge in
-            Button("Merge Trackers") {
-                model.mergeTrackers(merge.torrentID, trackers: merge.trackers)
-                pendingMerge = nil
-            }
-            Button("Don't Merge", role: .cancel) { pendingMerge = nil }
-        } message: { merge in
-            let name = merge.name.isEmpty ? "This torrent" : merge.name
-            Text("\(name) is already in the transfer list. Merge trackers from the new source?")
-        }
-    }
-
-    /// Single funnel for every add (link, file, magnet URL, paste, drop): detect duplicates
-    /// and offer to merge trackers, otherwise add normally.
-    private func handleAdd(_ source: String, isFile: Bool, options: AddOptions) {
-        addRequest = nil
-        if let inspection = model.inspect(source, isFile: isFile), let existing = inspection.existingID {
-            let merge = PendingMerge(torrentID: existing, name: inspection.name, trackers: inspection.trackers)
-            DispatchQueue.main.async { pendingMerge = merge }
-        } else {
-            model.addTorrent(source, isFile: isFile, options: options)
-        }
-    }
-
-    private func handleDrop(_ urls: [URL]) -> Bool {
-        let usable = urls.filter { url in
-            url.isFileURL ? url.pathExtension.lowercased() == "torrent" : url.scheme?.lowercased() == "magnet"
-        }
-        guard !usable.isEmpty else { return false }
-
-        if usable.count == 1, let url = usable.first {
-            addRequest = url.isFileURL ? AddRequest(filePath: url.path) : AddRequest(magnet: url.absoluteString)
-        } else {
-            for url in usable {
-                if url.isFileURL {
-                    model.addTorrent(url.path, isFile: true, options: AddOptions())
-                } else {
-                    model.addTorrent(url.absoluteString, isFile: false, options: AddOptions())
-                }
-            }
-        }
-        return true
-    }
-
-    /// ⌘V: if the clipboard holds a magnet link, open the Add dialog prefilled with it.
-    private func pasteMagnet() {
-        let clip = (NSPasteboard.general.string(forType: .string) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard clip.lowercased().hasPrefix("magnet:") else { return }
-        addRequest = AddRequest(magnet: clip)
-    }
-
-    private func chooseTorrentFile() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        if let type = UTType(filenameExtension: "torrent") { panel.allowedContentTypes = [type] }
-        if panel.runModal() == .OK, let url = panel.url {
-            addRequest = AddRequest(filePath: url.path)
+            let environment = ProcessInfo.processInfo.environment
+            if environment["QBT_OPEN_SETTINGS"] != nil { Task { openSettings() } }
+            if let file = environment["QBT_ADD_FILE"] { model.open([URL(fileURLWithPath: file)]) }
         }
     }
 }
 
+/// What the sidebar chose: the torrents, or the search or RSS page in their place.
+private struct MainPane: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        switch model.sidebar.page {
+        case .rss where !model.isRemote: RSSView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .search: SearchView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        default:
+            VSplitView {
+                TorrentListPane()
+                    .frame(minHeight: 160)
+                if model.showsDetailPanel {
+                    DetailPanelView()
+                        .frame(minHeight: 220, idealHeight: 300)
+                }
+            }
+        }
+    }
+}
+
+/// The torrent list with everything that can be dropped on it or shown instead of it.
+private struct TorrentListPane: View {
+    @Environment(AppModel.self) private var model
+    @State private var isDropTarget = false
+
+    var body: some View {
+        TorrentTableView()
+            .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
+            .overlay { TorrentListPlaceholder() }
+            .modifier(RemovalToast())
+            .overlay {
+                if isDropTarget {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor, lineWidth: 3)
+                        .padding(2)
+                        .allowsHitTesting(false)
+                }
+            }
+            .dropDestination(for: URL.self) { urls, _ in model.open(urls) } isTargeted: { isDropTarget = $0 }
+    }
+}
+
+private struct TorrentListPlaceholder: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let server = model.remote?.server, model.torrents.isEmpty, model.connection != .connected {
+            switch model.connection {
+            case .failed(let error):
+                ContentUnavailableView {
+                    Label("Can\u{2019}t Connect to \(server.displayName)", systemImage: "server.rack")
+                } description: {
+                    Text(error.localizedDescription)
+                } actions: {
+                    ConnectionButtons(error: error)
+                }
+            default:
+                ContentUnavailableView {
+                    Label("Connecting to \(server.displayName)…", systemImage: "server.rack")
+                } actions: {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        } else if model.torrents.isEmpty {
+            ContentUnavailableView {
+                Label("No Torrents", systemImage: "arrow.down.circle")
+            } description: {
+                Text("Drop a torrent file here, or paste a magnet link.")
+            } actions: {
+                Button("Open Torrent File…") { model.chooseTorrentFiles() }
+                Button("Add Torrent Link…") { model.addLink() }
+                if QBittorrentLibrary.exists, !model.isRemote { Button("Import from qBittorrent…") { model.showsImport = true } }
+            }
+        } else if model.filteredTorrents.isEmpty {
+            if model.searchText.isEmpty {
+                ContentUnavailableView {
+                    Label("No Torrents in \u{201C}\(model.sidebar.title)\u{201D}", systemImage: "line.3.horizontal.decrease.circle")
+                } actions: {
+                    Button("Show All Torrents") { model.sidebar.showAll() }
+                }
+            } else {
+                ContentUnavailableView.search(text: model.searchText)
+            }
+        }
+    }
+}
+
+/// Adding a server swaps the window's content, so the dialog can't belong to that content.
+struct ServerDialogs: ViewModifier {
+    @Bindable var servers: Servers
+
+    func body(content: Content) -> some View {
+        content.sheet(item: $servers.draft) { ServerSheet(server: $0).environment(servers) }
+    }
+}
+
 #Preview {
+    let model = AppModel()
     ContentView()
-        .environment(AppModel())
+        .environment(model)
+        .environment(Servers(local: model))
         .frame(width: 1100, height: 720)
 }

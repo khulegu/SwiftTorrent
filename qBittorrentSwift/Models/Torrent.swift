@@ -1,4 +1,6 @@
+import CoreTransferable
 import Foundation
+import UniformTypeIdentifiers
 
 struct Torrent: Identifiable {
     let id = UUID()
@@ -27,6 +29,9 @@ struct Torrent: Identifiable {
     var files: [TorrentFile]
     var trackers: [TrackerInfo]
     var peers: [Peer]
+    var webSeeds: [String] = []
+    /// Fetched only for the torrent shown in the detail panel.
+    var pieceMap = PieceMap()
 
     /// Session-relative byte totals shown on the General tab.
     var downloaded: Int64
@@ -58,8 +63,48 @@ struct Torrent: Identifiable {
     var ratioLimit: Double?
     var seedTimeLimit: Int?        // minutes
 
+    var inactiveSeedTimeLimit: Int?    // minutes without a transfer
+    var limitAction: ShareLimitAction? // nil = follow the global setting
+
+    /// The hash the engine knows it by.
+    var hash = ""
+    var contentName = ""           // its one file or folder in the save path; "" when unknown or several
+    /// The same place, as a remote server gives it. It may have Windows paths.
+    var serverContentPath = ""
+    var fileCount = 0
+    var hasMetadata = true
+    var isPrivate = false
+    var isForced = false           // running outside the queue
+    var superSeeding = false
+    var isAutoManaged = false      // its category decides where it is saved
+    var usesDHT = true
+    var usesPeX = true
+    var usesLSD = true
+    /// Where it goes once complete, when that isn't where it is now.
+    var finishPath: String?
+    var sizeWanted: Int64 = 0
+    var sessionDownloaded: Int64 = 0
+    var sessionUploaded: Int64 = 0
+    var activeTime = 0             // seconds
+    var idleSeconds: Int?          // since the last byte in or out; nil = none since the app started
+    var lastSeenComplete: Date?
+    var lastActivity: Date?
+    var nextAnnounce = 0           // seconds
+    var currentTracker = ""
+    var errorText = ""
+
     /// Whether each file's first and last pieces are prioritized (preview-friendly).
     var firstLastPiece = false
+
+    /// Where the content is on disk: the file, or the folder that holds the files. Falls back
+    /// to the save path when the files sit in it directly or aren't known yet.
+    var contentPath: String {
+        if !serverContentPath.isEmpty { return serverContentPath }
+        return contentName.isEmpty || savePath.isEmpty ? savePath : (savePath as NSString).appendingPathComponent(contentName)
+    }
+
+    /// The folder it belongs in, whether it is there already or not.
+    var finalPath: String { finishPath ?? savePath }
 
     var isActive: Bool { downloadSpeed > 0 || uploadSpeed > 0 }
     var remaining: Int64 { max(0, Int64(Double(size) * (1 - min(max(progress, 0), 1)))) }
@@ -68,10 +113,45 @@ struct Torrent: Identifiable {
     var peersLabel: String { "\(peersConnected) (\(peersTotal))" }
 
     // Comparable projections so every table column can share one KeyPathComparator type.
-    var statusSort: String { state.displayName }
+    var statusSort: String { statusLabel }
     var etaSort: Int { eta ?? .max }
     var queueLabel: String { queuePosition >= 0 ? "\(queuePosition + 1)" : "" }
     var queueSort: Int { queuePosition >= 0 ? queuePosition : .max }
     var tagsLabel: String { tags.joined(separator: ", ") }
+    var statusLabel: String { isForced && !state.isPaused ? "[F] " + state.displayName : state.displayName }
+    /// The ratio per month of activity: what tells a popular torrent from an old one.
+    var popularity: Double { activeTime > 0 ? ratio / (Double(activeTime) / 2_592_000) : 0 }
+    var lastSeenSort: Date { lastSeenComplete ?? .distantPast }
+    var lastActivitySort: Date { lastActivity ?? .distantPast }
+    var privateLabel: String { hasMetadata ? (isPrivate ? "Yes" : "No") : "" }
+    /// Without the files that aren't downloaded.
+    var selectedSize: Int64 { sizeWanted > 0 ? sizeWanted : size }
+    var completedBytes: Int64 { selectedSize - max(0, Int64(Double(selectedSize) * (1 - min(max(progress, 0), 1)))) }
+    var ratioLimitSort: Double { ratioLimit ?? -2 }
+    var ratioLimitLabel: String { ratioLimit.map { $0 < 0 ? "∞" : Format.ratio($0) } ?? "" }
+    var incompletePath: String { finishPath == nil ? "" : savePath }
     var completedSort: Date { completedOn ?? .distantPast }
+}
+
+/// What happens to a torrent that has reached its share limit.
+enum ShareLimitAction: Int, CaseIterable, Identifiable, Codable {
+    case stop, remove, removeWithFiles, superSeed
+    var id: Int { rawValue }
+    var label: String {
+        switch self {
+        case .stop: "Stop the torrent"
+        case .remove: "Remove the torrent"
+        case .removeWithFiles: "Remove the torrent and its files"
+        case .superSeed: "Turn on super seeding"
+        }
+    }
+}
+
+/// A row dragged from the list onto a category or a tag.
+struct TorrentDrag: Codable, Transferable {
+    var id: Torrent.ID
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.khulegu.swifttorrent.row"))
+    }
 }

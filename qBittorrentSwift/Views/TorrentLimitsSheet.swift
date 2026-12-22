@@ -1,117 +1,114 @@
 import SwiftUI
 
+/// Speed and seeding limits for one torrent, or the same ones for several.
 struct TorrentLimitsSheet: View {
     /// How a per-torrent seeding limit relates to the global setting.
-    enum LimitMode: Hashable { case global, unlimited, custom }
+    private enum Mode: Hashable { case global, unlimited, custom }
 
-    let torrentName: String
-    @State private var downloadKiB: Int
-    @State private var uploadKiB: Int
-    @State private var ratioMode: LimitMode
-    @State private var ratioValue: Double
-    @State private var seedMode: LimitMode
-    @State private var seedMinutes: Int
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let torrents: [Torrent]
 
-    var onApply: (_ downloadKiB: Int, _ uploadKiB: Int, _ ratioLimit: Double?, _ seedMinutes: Int?) -> Void
-    var onCancel: () -> Void
-
-    init(torrentName: String, downloadKiB: Int, uploadKiB: Int,
-         ratioLimit: Double?, seedTimeLimit: Int?,
-         onApply: @escaping (Int, Int, Double?, Int?) -> Void,
-         onCancel: @escaping () -> Void) {
-        self.torrentName = torrentName
-        self.onApply = onApply
-        self.onCancel = onCancel
-        _downloadKiB = State(initialValue: downloadKiB)
-        _uploadKiB = State(initialValue: uploadKiB)
-        switch ratioLimit {
-        case .none: _ratioMode = State(initialValue: .global); _ratioValue = State(initialValue: 2.0)
-        case .some(let r) where r < 0: _ratioMode = State(initialValue: .unlimited); _ratioValue = State(initialValue: 2.0)
-        case .some(let r): _ratioMode = State(initialValue: .custom); _ratioValue = State(initialValue: r)
-        }
-        switch seedTimeLimit {
-        case .none: _seedMode = State(initialValue: .global); _seedMinutes = State(initialValue: 1440)
-        case .some(let m) where m < 0: _seedMode = State(initialValue: .unlimited); _seedMinutes = State(initialValue: 1440)
-        case .some(let m): _seedMode = State(initialValue: .custom); _seedMinutes = State(initialValue: m)
-        }
-    }
+    @State private var downloadKiB = 0
+    @State private var uploadKiB = 0
+    @State private var ratioMode = Mode.global
+    @State private var ratio = 2.0
+    @State private var seedMode = Mode.global
+    @State private var seedMinutes = 1440
+    @State private var idleMode = Mode.global
+    @State private var idleMinutes = 1440
+    @State private var action: ShareLimitAction?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Torrent Limits").font(.headline)
-            Text(torrentName).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+        VStack(spacing: 0) {
+            Form {
+                Section {
+                    LabeledContent("Download") { number($downloadKiB, unit: "KiB/s") }
+                    LabeledContent("Upload") { number($uploadKiB, unit: "KiB/s") }
+                } header: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Torrent Limits")
+                        Text(torrents.count == 1 ? torrents[0].name : "\(torrents.count) torrents")
+                            .font(.callout).fontWeight(.regular).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                } footer: { Text("0 means unlimited.") }
 
-            GroupBox("Speed — KiB/s, 0 means unlimited") {
-                Grid(alignment: .trailing, horizontalSpacing: 8, verticalSpacing: 8) {
-                    GridRow { Text("Download:"); TextField("", value: $downloadKiB, format: .number).frame(width: 100) }
-                    GridRow { Text("Upload:"); TextField("", value: $uploadKiB, format: .number).frame(width: 100) }
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            GroupBox("Share Ratio") {
-                VStack(alignment: .leading, spacing: 8) {
-                    modePicker($ratioMode)
+                Section("Stop Seeding") {
+                    modePicker("Ratio", $ratioMode)
                     if ratioMode == .custom {
-                        HStack { Text("Stop at ratio:"); TextField("", value: $ratioValue, format: .number).frame(width: 100) }
+                        LabeledContent("At ratio") { TextField("", value: $ratio, format: .number).labelsHidden().frame(width: 90) }
+                    }
+                    modePicker("Seeding time", $seedMode)
+                    if seedMode == .custom { LabeledContent("After") { number($seedMinutes, unit: "minutes") } }
+                    modePicker("Time without a transfer", $idleMode)
+                    if idleMode == .custom { LabeledContent("After") { number($idleMinutes, unit: "minutes") } }
+                    Picker("Then", selection: $action) {
+                        Text("As in Settings").tag(ShareLimitAction?.none)
+                        ForEach(ShareLimitAction.allCases) { Text($0.label).tag(ShareLimitAction?.some($0)) }
                     }
                 }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-
-            GroupBox("Seeding Time") {
-                VStack(alignment: .leading, spacing: 8) {
-                    modePicker($seedMode)
-                    if seedMode == .custom {
-                        HStack { Text("Stop after (minutes):"); TextField("", value: $seedMinutes, format: .number).frame(width: 100) }
-                    }
-                }
-                .padding(6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
+            .formStyle(.grouped)
             HStack {
                 Spacer()
-                Button("Cancel", role: .cancel) { onCancel() }.keyboardShortcut(.cancelAction)
-                Button("Apply") { apply() }.keyboardShortcut(.defaultAction)
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Apply", action: apply).keyboardShortcut(.defaultAction)
             }
+            .padding(16)
         }
-        .padding(16)
-        .frame(width: 380)
+        .frame(width: 440)
+        .fixedSize(horizontal: false, vertical: true)
+        .onAppear(perform: load)
     }
 
-    private func modePicker(_ selection: Binding<LimitMode>) -> some View {
-        Picker("", selection: selection) {
-            Text("Use global").tag(LimitMode.global)
-            Text("Unlimited").tag(LimitMode.unlimited)
-            Text("Custom").tag(LimitMode.custom)
+    private func number(_ value: Binding<Int>, unit: String) -> some View {
+        HStack(spacing: 6) {
+            TextField("", value: value, format: .number).labelsHidden().multilineTextAlignment(.trailing).frame(width: 90)
+            Text(unit).foregroundStyle(.secondary)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
+    }
+
+    private func modePicker(_ title: String, _ selection: Binding<Mode>) -> some View {
+        Picker(title, selection: selection) {
+            Text("As in Settings").tag(Mode.global)
+            Text("No limit").tag(Mode.unlimited)
+            Text("Custom").tag(Mode.custom)
+        }
+    }
+
+    private func load() {
+        guard let first = torrents.first else { return }
+        downloadKiB = Int(first.downloadLimit / 1024)
+        uploadKiB = Int(first.uploadLimit / 1024)
+        func mode<Value: Comparable & ExpressibleByIntegerLiteral>(_ value: Value?) -> Mode { value.map { $0 < 0 ? .unlimited : .custom } ?? .global }
+        ratioMode = mode(first.ratioLimit)
+        seedMode = mode(first.seedTimeLimit)
+        idleMode = mode(first.inactiveSeedTimeLimit)
+        if ratioMode == .custom { ratio = first.ratioLimit! }
+        if seedMode == .custom { seedMinutes = first.seedTimeLimit! }
+        if idleMode == .custom { idleMinutes = first.inactiveSeedTimeLimit! }
+        action = first.limitAction
     }
 
     private func apply() {
-        let ratio: Double? = switch ratioMode {
-        case .global: nil
-        case .unlimited: -1
-        case .custom: max(0, ratioValue)
-        }
-        let seed: Int? = switch seedMode {
-        case .global: nil
-        case .unlimited: -1
-        case .custom: max(0, seedMinutes)
+        func value<Value: Comparable & SignedNumeric>(_ mode: Mode, _ custom: Value) -> Value? {
+            switch mode { case .global: nil; case .unlimited: -1; case .custom: max(0, custom) }
         }
         // Bound the rates so KiB→bytes (×1024) stays within libtorrent's Int32 limit type.
-        let maxKiB = Int(Int32.max) / 1024
-        let clamp = { (kiB: Int) in min(max(0, kiB), maxKiB) }
-        onApply(clamp(downloadKiB), clamp(uploadKiB), ratio, seed)
+        let clamp = { (kiB: Int) in min(max(0, kiB), Int(Int32.max) / 1024) }
+        for id in torrents.map(\.id) {
+            model.setDownloadLimit(id, kiB: clamp(downloadKiB))
+            model.setUploadLimit(id, kiB: clamp(uploadKiB))
+            model.setRatioLimit(id, ratio: value(ratioMode, ratio))
+            model.setSeedTimeLimit(id, minutes: value(seedMode, seedMinutes))
+            model.engine.setInactiveSeedTimeLimit(id, minutes: value(idleMode, idleMinutes))
+            model.engine.setLimitAction(id, action)
+        }
+        dismiss()
     }
 }
 
 #Preview {
-    TorrentLimitsSheet(torrentName: "Rick.and.Morty.S09E06.1080p.x265-ELiTE",
-                       downloadKiB: 0, uploadKiB: 0, ratioLimit: nil, seedTimeLimit: nil,
-                       onApply: { _, _, _, _ in }, onCancel: {})
+    let model = AppModel()
+    TorrentLimitsSheet(torrents: Array(model.torrents.prefix(1))).environment(model)
 }

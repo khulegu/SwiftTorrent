@@ -5,10 +5,16 @@ struct GeneralTabView: View {
 
     var body: some View {
         ScrollView {
-            HStack(alignment: .top, spacing: 48) {
-                infoGroup("Transfer", rows: transferRows)
-                infoGroup("Information", rows: informationRows)
-                Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 16) {
+                PieceSection(map: torrent.pieceMap, progress: torrent.progress, availability: torrent.availability)
+                if !torrent.errorText.isEmpty {
+                    Label(torrent.errorText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(QB.error).textSelection(.enabled)
+                }
+                HStack(alignment: .top, spacing: 48) {
+                    infoGroup("Transfer", rows: transferRows)
+                    infoGroup("Information", rows: informationRows)
+                    Spacer(minLength: 0)
+                }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -22,13 +28,16 @@ struct GeneralTabView: View {
             ("Connections", connections),
             ("Seeds", torrent.seedsLabel),
             ("Peers", torrent.peersLabel),
-            ("Downloaded", Format.size(torrent.downloaded)),
-            ("Uploaded", Format.size(torrent.uploaded)),
+            ("Downloaded", "\(Format.size(torrent.downloaded)) (\(Format.size(torrent.sessionDownloaded)) this session)"),
+            ("Uploaded", "\(Format.size(torrent.uploaded)) (\(Format.size(torrent.sessionUploaded)) this session)"),
             ("Download Speed", Format.speed(torrent.downloadSpeed)),
             ("Upload Speed", Format.speed(torrent.uploadSpeed)),
             ("Download Limit", limit(torrent.downloadLimit)),
             ("Upload Limit", limit(torrent.uploadLimit)),
             ("Share Ratio", Format.ratio(torrent.ratio)),
+            ("Popularity", Format.ratio(torrent.popularity)),
+            ("Reannounce In", torrent.state.isPaused ? "—" : Format.eta(torrent.nextAnnounce)),
+            ("Last Seen Complete", torrent.lastSeenComplete.map { Format.date($0) } ?? "Never"),
             ("Wasted", Format.size(torrent.wasted))
         ]
     }
@@ -41,6 +50,7 @@ struct GeneralTabView: View {
             ("Created On", torrent.creationDate.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "—"),
             ("Added On", torrent.addedOn.formatted(date: .abbreviated, time: .shortened)),
             ("Completed On", torrent.completedOn?.formatted(date: .abbreviated, time: .shortened) ?? "—"),
+            ("Private", torrent.privateLabel.isEmpty ? "—" : torrent.privateLabel),
             ("Save Path", torrent.savePath),
             ("Category", torrent.category.isEmpty ? "Uncategorized" : torrent.category),
             ("Tags", torrent.tags.isEmpty ? "—" : torrent.tags.joined(separator: ", ")),
@@ -65,7 +75,7 @@ struct GeneralTabView: View {
     }
 
     private var timeActive: String {
-        Format.eta(max(0, Int(Date.now.timeIntervalSince(torrent.addedOn))))
+        Format.eta(torrent.activeTime) + (torrent.seedingTime > 0 ? " (seeded for \(Format.eta(torrent.seedingTime)))" : "")
     }
 
     private func infoGroup(_ title: String, rows: [(String, String)]) -> some View {
@@ -86,6 +96,32 @@ struct GeneralTabView: View {
             }
             .font(.callout)
         }
+    }
+}
+
+/// Which parts of the torrent are here, and which parts the connected peers have.
+private struct PieceSection: View {
+    let map: PieceMap
+    let progress: Double
+    let availability: Double
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
+            GridRow {
+                Text("Progress").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                PieceBar(values: map.have, active: map.downloading)
+                Text(Format.percent(progress)).gridColumnAlignment(.trailing)
+            }
+            // A finished torrent doesn't look for pieces, so there is nothing to show.
+            if !map.availability.isEmpty {
+                GridRow {
+                    Text("Availability").foregroundStyle(.secondary)
+                    PieceBar(values: map.availability, tint: QB.seeding)
+                    Text(Format.availability(availability))
+                }
+            }
+        }
+        .font(.callout.monospacedDigit())
     }
 }
 

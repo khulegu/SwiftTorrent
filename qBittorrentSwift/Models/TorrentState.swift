@@ -65,6 +65,15 @@ enum TorrentState: String, CaseIterable, Identifiable {
         }
     }
 
+    /// The progress bar's fill: blue as in qBittorrent, also when it is done. Grey while stopped, red after an error.
+    var progressTint: Color {
+        switch self {
+        case .pausedDownload, .queuedDownload: QB.stopped
+        case .error: QB.error
+        default: .accentColor
+        }
+    }
+
     var isPaused: Bool { self == .pausedDownload || self == .pausedUpload }
     var isDownloading: Bool { self == .downloading || self == .stalledDownloading || self == .queuedDownload || self == .downloadingMetadata }
     var isSeeding: Bool { self == .uploading || self == .stalledUploading || self == .queuedUpload }

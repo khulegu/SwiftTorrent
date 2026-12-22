@@ -1,4 +1,4 @@
-# Releasing QbittorrentSwift
+# Releasing qBittorrentSwift
 
 The native dependencies (libtorrent, OpenSSL) are built from source as **static
 libraries** into `./Vendor` and linked into the app. The shipped `.app` contains
@@ -61,7 +61,7 @@ scripts/make-release.sh
 
 Outputs in `dist/`:
 
-- `QbittorrentSwift.app` — stapled, ready to run
+- `qBittorrentSwift.app` — stapled, ready to run
 - `SwiftTorrent-<version>.dmg` — notarized + stapled, for distribution
 
 Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID Application: Name (TEAMID)"`.
@@ -79,9 +79,9 @@ Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID
 ## Verifying a build
 
 ```sh
-spctl -a -vvv -t exec dist/QbittorrentSwift.app   # → accepted, source=Notarized Developer ID
-xcrun stapler validate dist/QbittorrentSwift.app  # → The validate action worked!
-otool -L dist/QbittorrentSwift.app/Contents/MacOS/QbittorrentSwift   # → only /usr/lib, /System, /usr/lib/swift
+spctl -a -vvv -t exec dist/qBittorrentSwift.app   # → accepted, source=Notarized Developer ID
+xcrun stapler validate dist/qBittorrentSwift.app  # → The validate action worked!
+otool -L dist/qBittorrentSwift.app/Contents/MacOS/qBittorrentSwift   # → only /usr/lib, /System, /usr/lib/swift
 ```
 
 The real test: copy the `.dmg` to another Apple Silicon Mac (no Homebrew needed)

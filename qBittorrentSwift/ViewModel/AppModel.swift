@@ -1,16 +1,5 @@
-import Foundation
+import AppKit
 import Observation
-
-/// A single selectable row across the sidebar's STATUS and CATEGORIES sections.
-/// One selection drives the whole list, matching the single highlight in the UI.
-enum SidebarSelection: Hashable {
-    case status(StatusFilter)
-    case categoryAll
-    case uncategorized
-    case category(String)
-    case tag(String)
-    case tracker(String)
-}
 
 /// What the toolbar's "Filter by" popup matches the search text against.
 enum FilterField: String, CaseIterable, Identifiable {
@@ -22,34 +11,182 @@ enum FilterField: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// A dialog that acts on torrents. The menu bar, the toolbar and the context menu all ask for
+/// these the same way; `TorrentPrompts` shows them.
+enum TorrentPrompt: Equatable {
+    case rename(Torrent.ID)
+    case newCategory(for: Set<Torrent.ID>)   // empty = only create it
+    case addTag(to: Set<Torrent.ID>)
+    case addTracker(to: Torrent.ID)
+    case editTracker(Torrent.ID, url: String)
+    case editTrackers(Torrent.ID)            // all of them, as text
+    case addWebSeeds(to: Torrent.ID)
+    case editWebSeed(Torrent.ID, url: String)
+    case addPeers(to: Torrent.ID)
+    case comment(Torrent.ID)
+    case renameFiles(Torrent.ID)
+    case newTag
+    case newSubcategory(of: String)
+    case limits(Set<Torrent.ID>)
+    // Folders on a remote server, which can only be typed.
+    case location(Set<Torrent.ID>)
+    case categoryPath(String)
+    case remove(Set<Torrent.ID>)
+}
+
+/// What the menus need to know about a group of torrents. Kept apart from `torrents`, which
+/// changes every second, so an open menu isn't rebuilt under the pointer.
+struct SelectionSummary: Equatable {
+    var ids: Set<Torrent.ID> = []
+    /// The first torrent in visible order. Single-target commands act on it, and the
+    /// checkmarks show its state.
+    var primary: Torrent.ID?
+    var name = ""
+    var category = ""
+    var tags: [String] = []
+    var isSequential = false
+    var isFirstLastPiece = false
+    var isSuperSeeding = false
+    var isAutoManaged = false
+    var usesDHT = true
+    var usesPeX = true
+    var usesLSD = true
+    var isPrivate = false
+    var isComplete = false
+    var canStart = false
+    var canStop = false
+
+    var isEmpty: Bool { ids.isEmpty }
+}
+
+/// The torrent is already in the list; offer to take over the new source's trackers.
+struct PendingMerge: Identifiable {
+    let id = UUID()
+    let torrentID: Torrent.ID
+    let name: String
+    let trackers: [String]
+}
+
+@MainActor
 @Observable
 final class AppModel {
+    /// The app's one model. Under Xcode's preview harness a real libtorrent session throws an
+    /// uncaught C++ exception, so previews get sample data. QBT_MOCK=1 does the same in a
+    /// normal run, to try the interface without touching any real torrents.
+    static let shared: AppModel = {
+        let model = AppModel(engine: AppFolders.usesSampleData ? MockTorrentEngine() : LibTorrentEngine())
+        model.startServices()
+        return model
+    }()
+
+    // One of each for the app, whichever computer's torrents a model holds.
+    let logStore: LogStore
+    let rss: RSSStore
+    let search: SearchStore
+    @ObservationIgnored private(set) lazy var web = WebInterface(model: self)
+
     private(set) var torrents: [Torrent] = []
+    /// The speed graph's points. Only kept up to date for the period on screen.
     private(set) var speedHistory: [SpeedSample] = []
+    var speedPeriod = SpeedPeriod(rawValue: UserDefaults.standard.integer(forKey: "speedPeriod")) ?? .minute {
+        didSet {
+            UserDefaults.standard.set(speedPeriod.rawValue, forKey: "speedPeriod")
+            speedHistory = samples()
+        }
+    }
     private(set) var stats: SessionStats = .zero
 
     /// Multi-selection in the torrent table: ⌘-click / ⇧-click to extend, ⌘A to select all.
     var selection = Set<Torrent.ID>() {
-        didSet { engine.setDetailFocus(selectedTorrent?.id) }
+        didSet { selectionChanged() }
     }
-    var sidebarSelection: SidebarSelection? = .status(.all)
+    var sidebar = SidebarState() {
+        didSet { selectionChanged() }
+    }
 
-    var searchText = ""
+    var searchText = "" {
+        didSet { selectionChanged() }
+    }
+    var isSearching = false
     var fileFilterText = ""
-    var filterField: FilterField = .name
-    var selectedDetailTab: DetailTab = .content
+    var filterField: FilterField = .name {
+        didSet { selectionChanged() }
+    }
+    var filtersWithRegex = UserDefaults.standard.bool(forKey: "filterRegex") {
+        didSet {
+            UserDefaults.standard.set(filtersWithRegex, forKey: "filterRegex")
+            selectionChanged()
+        }
+    }
+    var selectedDetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "detailTab") ?? "") ?? .general {
+        didSet { UserDefaults.standard.set(selectedDetailTab.rawValue, forKey: "detailTab") }
+    }
+    var showsDetailPanel = UserDefaults.standard.object(forKey: "showsDetailPanel") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(showsDetailPanel, forKey: "showsDetailPanel") }
+    }
     var torrentSort = [KeyPathComparator(\Torrent.name)]
 
     /// Throttle toggle (qBittorrent's "alternative speed limits"). Persisted so it survives
     /// relaunch; flipping it re-applies the session's rate limits immediately.
     var alternativeSpeedLimits = UserDefaults.standard.bool(forKey: "useAltSpeedLimits") {
         didSet {
+            if let remote { remote.setAlternativeLimits(alternativeSpeedLimits); return }
             UserDefaults.standard.set(alternativeSpeedLimits, forKey: "useAltSpeedLimits")
             engine.reloadSettings()
         }
     }
 
-    @ObservationIgnored private let engine: TorrentEngine
+    // Kept as stored values and only replaced when they really change (see SelectionSummary).
+    private(set) var selectionSummary = SelectionSummary()
+    private(set) var categoryNames: [String] = []
+    private(set) var tagNames: [String] = []
+
+    /// Space left on the disk downloads go to.
+    private(set) var freeDiskSpace: Int64?
+
+    // Dialogs. A duplicate is asked about before the next torrent in the queue is shown.
+    var prompt: TorrentPrompt?
+    var promptText = ""
+    var errorMessage: String?
+    var showsImport = false
+    var showsLinks = false
+    private(set) var addQueue: [AddRequest] = []
+    private(set) var pendingMerges: [PendingMerge] = []
+    var errorTitle: String?   // nil = the usual one
+
+    /// What was just removed and can still come back.
+    private(set) var removal: Removal?
+    @ObservationIgnored private var removalTimer: Task<Void, Never>?
+    /// Not shown although the engine may still have them: `removal`, and what is on its way out.
+    @ObservationIgnored private var leaving: Set<Torrent.ID> = []
+
+    /// Everything on hold, whatever each torrent's own state is.
+    var isSessionPaused = false {
+        didSet {
+            engine.setSessionPaused(isSessionPaused)
+            log(isSessionPaused ? "The session is paused." : "The session goes on.")
+        }
+    }
+    /// Not kept between launches: a Mac that shuts down should be a fresh decision each time.
+    var whenDone = WhenDone.nothing
+    /// Seconds until `whenDone` happens; nil when nothing is about to.
+    private(set) var whenDoneCountdown: Int?
+    private(set) var isLocked = false
+
+    @ObservationIgnored let engine: TorrentEngine
+    /// The same engine when the torrents are on another computer, nil for this Mac's own.
+    @ObservationIgnored let remote: RemoteEngine?
+    private(set) var connection = RemoteEngine.Status.connected
+    var isRemote: Bool { remote != nil }
+    @ObservationIgnored private var lastSample = Date.now
+    @ObservationIgnored private var recorder = SpeedRecorder()
+    @ObservationIgnored private let watcher = FolderWatcher()
+    /// Torrents whose actions wait until the engine shows them in their final state.
+    @ObservationIgnored private var justAdded: Set<String> = []
+    @ObservationIgnored private var justFinished: [String: Int] = [:]
+    @ObservationIgnored private let system = SystemIntegration()
+    @ObservationIgnored private var updates = 0
+    @ObservationIgnored private var scheduleWasActive: Bool?
 
     // Status-bar conveniences kept stable so views don't change with the engine swap.
     var dhtNodes: Int { stats.dhtNodes }
@@ -60,13 +197,15 @@ final class AppModel {
 
     init(engine: TorrentEngine = MockTorrentEngine()) {
         self.engine = engine
-        engine.onChange = { [weak self] in
-            guard let self else { return }
-            self.torrents = engine.torrents
-            self.speedHistory = engine.speedHistory
-            self.stats = engine.stats
-            engine.setDetailFocus(self.selectedTorrent?.id)
-        }
+        remote = nil
+        logStore = LogStore()
+        rss = RSSStore()
+        search = SearchStore()
+        attach()
+        rss.download = { [weak self] source, options in self?.add(source, options: options) }
+        search.log = { [weak self] message, level in self?.log(message, level) }
+        rss.log = { [weak self] message, level in self?.log(message, level) }
+        isLocked = Self.isLockSet && TorrentSettings.flag("lockAtLaunch", false)
         engine.start()
         if let first = engine.torrents.first?.id { selection = [first] }
         if let tab = ProcessInfo.processInfo.environment["QBT_TAB"], let parsed = DetailTab(rawValue: tab) {
@@ -74,7 +213,160 @@ final class AppModel {
         }
     }
 
+    /// The torrents of another computer. This Mac's own go on in `local`, with everything that
+    /// belongs to them: RSS, watched folders, automation and web access.
+    init(remote: RemoteEngine, local: AppModel) {
+        engine = remote
+        self.remote = remote
+        logStore = local.logStore
+        rss = local.rss
+        search = local.search
+        connection = .connecting
+        alternativeSpeedLimits = false
+        attach()
+        remote.onFailure = { [weak self] message in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.log(message, .warning)
+                self.errorMessage = message
+                // A removal may not have worked, so show again what the server still has.
+                self.leaving = self.removal?.torrents ?? []
+            }
+        }
+        remote.start()
+    }
+
+    private func attach() {
+        engine.onChange = { [weak self] in
+            // The engine promises to call this on the main thread.
+            MainActor.assumeIsolated { self?.engineChanged() }
+        }
+        engine.onEvents = { [weak self] events in
+            MainActor.assumeIsolated { self?.handle(events) }
+        }
+    }
+
+    /// What only the app itself does, not a preview or a test with its own model.
+    private func startServices() {
+        log("SwiftTorrent started, with libtorrent \(LTEngineBridge.libtorrentVersion()).")
+        CountryLookup.shared.prepare()
+        fetchExtraTrackers()
+        guard !AppFolders.usesSampleData else { return }
+        web.reload()
+        EmbeddedTracker.reload()
+        Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+            MainActor.assumeIsolated { AppModel.shared.everyFewSeconds() }
+        }
+    }
+
+    private func everyFewSeconds() {
+        watcher.check { [self] file, folder in addWatched(file, folder) }
+        rss.refreshIfDue()
+    }
+
+    private func samples() -> [SpeedSample] {
+        AppFolders.usesSampleData && !isRemote ? engine.speedHistory : recorder.samples(speedPeriod)
+    }
+
+    private func engineChanged() {
+        showTorrents()
+        stats = engine.stats
+        if let remote { remoteChanged(remote) } else { recorder.add(download: stats.downloadSpeed, upload: stats.uploadSpeed) }
+        if selectedDetailTab == .speed && (updates % speedPeriod.step == 0 || speedHistory.isEmpty) { speedHistory = samples() }
+
+        var categories = Set(torrents.map(\.category)).subtracting([""]).union(engine.allCategoryNames())
+        if usesSubcategories {
+            // "Films/Old" also makes "Films", even when nothing is in it.
+            for name in categories {
+                var parent = name[...]
+                while let slash = parent.lastIndex(of: "/") { parent = parent[..<slash]; categories.insert(String(parent)) }
+            }
+        }
+        let sortedCategories = categories.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if sortedCategories != categoryNames { categoryNames = sortedCategories }
+        let tags = Set(torrents.flatMap(\.tags)).union(engine.allTagNames()).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if tags != tagNames { tagNames = tags }
+        selectionChanged()
+
+        guard !isRemote else { updates += 1; return }
+        applyAltSpeedSchedule()
+        runPendingActions()
+        system.update(torrents: torrents, stats: stats)
+        if updates % 10 == 0 { updateFreeDiskSpace() }
+        updates += 1
+    }
+
+    private func showTorrents() {
+        let all = engine.torrents
+        if !leaving.isEmpty { leaving.formIntersection(all.map(\.id)) }
+        torrents = leaving.isEmpty ? all : all.filter { !leaving.contains($0.id) }
+    }
+
+    private func remoteChanged(_ remote: RemoteEngine) {
+        if connection != remote.status {
+            switch remote.status {
+            case .connected: log("Connected to \(remote.server.displayName), qBittorrent \(remote.version).", .info)
+            case .failed(let error): log("No connection to \(remote.server.displayName). \(error.localizedDescription)", .warning)
+            case .connecting: break
+            }
+            connection = remote.status
+        }
+        if alternativeSpeedLimits != remote.usesAlternativeLimits { alternativeSpeedLimits = remote.usesAlternativeLimits }
+        if freeDiskSpace != remote.freeSpace { freeDiskSpace = remote.freeSpace }
+        // The graph counts in seconds, and the server isn't asked exactly once in each.
+        let seconds = min(Int(Date.now.timeIntervalSince(lastSample)), 60)
+        guard seconds > 0 else { return }
+        lastSample = lastSample.addingTimeInterval(TimeInterval(seconds))
+        if Date.now.timeIntervalSince(lastSample) > 60 { lastSample = .now }
+        for _ in 0..<seconds { recorder.add(download: stats.downloadSpeed, upload: stats.uploadSpeed) }
+    }
+
+    var usesSubcategories: Bool { remote?.usesSubcategories ?? TorrentSettings.useSubcategories }
+
+    /// What a new torrent gets when no dialog asks.
+    var addDefaults: AddOptions { remote?.addDefaults ?? .defaults }
+
+    private func selectionChanged() {
+        engine.setDetailFocus(selectedTorrent?.id)
+        let summary = summary(of: selection)
+        if summary != selectionSummary { selectionSummary = summary }
+    }
+
+    /// Like qBittorrent, the scheduler acts when a period begins or ends. Between those times
+    /// the turtle button still works by hand.
+    private func applyAltSpeedSchedule() {
+        guard let schedule = TorrentSettings.altSpeedSchedule else { scheduleWasActive = nil; return }
+        let active = schedule.isActive(at: .now)
+        guard active != scheduleWasActive else { return }
+        scheduleWasActive = active
+        if alternativeSpeedLimits != active { alternativeSpeedLimits = active }
+    }
+
+    private func updateFreeDiskSpace() {
+        // The download folder may not exist yet; its nearest parent is on the same disk.
+        var url = URL(fileURLWithPath: TorrentSettings.downloadPath)
+        while !FileManager.default.fileExists(atPath: url.path), url.path != "/" { url.deleteLastPathComponent() }
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        freeDiskSpace = values?.volumeAvailableCapacityForImportantUsage
+    }
+
     // MARK: - Derived collections
+
+    /// Describes the torrents a command should act on. Only the ones on screen count: a row
+    /// hidden by the sidebar or the search must not be removed by a command given to the list.
+    func summary(of ids: Set<Torrent.ID>) -> SelectionSummary {
+        guard !ids.isEmpty else { return SelectionSummary() }
+        let visible = filteredTorrents.filter { ids.contains($0.id) }
+        guard let primary = visible.first else { return SelectionSummary() }
+        return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
+                                category: primary.category, tags: primary.tags,
+                                isSequential: primary.sequential, isFirstLastPiece: primary.firstLastPiece,
+                                isSuperSeeding: primary.superSeeding, isAutoManaged: primary.isAutoManaged,
+                                usesDHT: primary.usesDHT, usesPeX: primary.usesPeX, usesLSD: primary.usesLSD,
+                                isPrivate: primary.isPrivate, isComplete: primary.progress >= 1,
+                                canStart: visible.contains { $0.state.isPaused },
+                                canStop: visible.contains { !$0.state.isPaused })
+    }
 
     /// The torrent whose details fill the bottom panel: the first selected one in visible
     /// order, or the first visible torrent as a fallback so the panel is never needlessly empty.
@@ -86,44 +378,59 @@ final class AppModel {
     }
 
     var filteredTorrents: [Torrent] {
-        var result = torrents.filter { matchesSidebar($0) }
+        guard sidebar.page == nil else { return [] }
+        let filters = sidebar.active
+        var result = torrents.filter { torrent in filters.allSatisfy { matches(torrent, $0) } }
         if !searchText.isEmpty {
-            result = result.filter { matchesSearch($0) }
+            let matchesText = textMatcher()
+            result = result.filter { matchesSearch($0, matchesText) }
         }
         return result.sorted(using: torrentSort)
     }
 
     /// The toolbar's search box, matched against the field chosen in the "Filter by" menu.
-    private func matchesSearch(_ t: Torrent) -> Bool {
+    private func matchesSearch(_ t: Torrent, _ matches: (String) -> Bool) -> Bool {
         switch filterField {
-        case .name: t.name.localizedCaseInsensitiveContains(searchText)
-        case .category: t.category.localizedCaseInsensitiveContains(searchText)
-        case .tag: t.tags.contains { $0.localizedCaseInsensitiveContains(searchText) }
-        case .tracker: t.trackers.contains { $0.url.localizedCaseInsensitiveContains(searchText) }
+        case .name: matches(t.name)
+        case .category: matches(t.category)
+        case .tag: t.tags.contains(where: matches)
+        case .tracker: t.trackers.contains { matches($0.url) }
         }
+    }
+
+    private func textMatcher() -> (String) -> Bool {
+        let text = searchText
+        guard filtersWithRegex else { return { $0.localizedCaseInsensitiveContains(text) } }
+        // Half-typed expressions are often invalid. They match nothing rather than everything.
+        guard let regex = try? NSRegularExpression(pattern: text, options: .caseInsensitive) else { return { _ in false } }
+        return { regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
     }
 
     func count(for filter: StatusFilter) -> Int {
         torrents.filter { filter.matches($0) }.count
     }
 
-    /// Distinct user categories, alphabetised, with their torrent counts.
+    /// Every category, alphabetised, with its torrent count.
     var categories: [(name: String, count: Int)] {
-        let assigned = Set(torrents.map(\.category)).subtracting([""])
-        let names = assigned.union(engine.allCategoryNames()).sorted()
-        return names.map { name in (name, torrents.filter { $0.category == name }.count) }
+        categoryNames.map { name in (name, torrents.count { matches($0, .category(name)) }) }
     }
 
     var uncategorizedCount: Int { torrents.filter { $0.category.isEmpty }.count }
 
-    private func matchesSidebar(_ t: Torrent) -> Bool {
-        switch sidebarSelection ?? .status(.all) {
+    /// Whether a torrent belongs to a sidebar row.
+    func matches(_ t: Torrent, _ selection: SidebarSelection) -> Bool {
+        switch selection {
         case .status(let filter): filter.matches(t)
-        case .categoryAll: true
+        case .categoryAll, .tagAll, .trackerAll: true
         case .uncategorized: t.category.isEmpty
-        case .category(let name): t.category == name
+        case .category(let name):
+            t.category == name || (usesSubcategories && t.category.hasPrefix(name + "/"))
         case .tag(let name): t.tags.contains(name)
         case .tracker(let host): t.trackers.contains { Self.trackerHost($0.url) == host }
+        case .untagged: t.tags.isEmpty
+        case .trackerless: !t.trackers.contains { !$0.isPeerSource }
+        case .trackerError: t.trackers.contains { !$0.isPeerSource && $0.status == .notWorking }
+        case .search, .rss: false
         }
     }
 
@@ -159,27 +466,546 @@ final class AppModel {
         return (savePath as NSString).appendingPathComponent(file.relativePath)
     }
 
-    func addMagnet(_ uri: String) { engine.addMagnet(uri) }
-    func addTorrent(_ source: String, isFile: Bool, options: AddOptions) { engine.addTorrent(source, isFile: isFile, options: options) }
-    func inspect(_ source: String, isFile: Bool) -> AddInspection? { engine.inspect(source, isFile: isFile) }
-    func mergeTrackers(_ id: Torrent.ID, trackers: [String]) { engine.mergeTrackers(id, trackers: trackers) }
+    // MARK: - Adding
 
-    func pauseSelected() { selection.forEach { engine.pause($0) } }
-    func resumeSelected() { selection.forEach { engine.resume($0) } }
-    func removeSelected(deleteFiles: Bool) {
-        let ids = selection
-        ids.forEach { engine.remove($0, deleteFiles: deleteFiles) }
+    /// Everything that brings torrents in (menu, drop, paste, Finder, a browser) comes through
+    /// here: files, magnet links and web addresses of .torrent files.
+    @discardableResult
+    func open(_ urls: [URL]) -> Bool {
+        let usable = urls.filter { url in
+            url.isFileURL ? url.pathExtension.lowercased() == "torrent"
+                : ["magnet", "http", "https"].contains(url.scheme?.lowercased() ?? "")
+        }
+        // Several at once are added with the defaults instead of a dialog for each.
+        let askFirst = usable.count == 1 && TorrentSettings.showAddDialog
+        for url in usable {
+            open(url.isFileURL ? url.path : url.absoluteString, isFile: url.isFileURL, options: askFirst ? nil : addDefaults)
+        }
+        return !usable.isEmpty
+    }
+
+    /// Adds without a dialog: for the rules, the search and the web interface.
+    func add(_ source: String, isFile: Bool = false, options: AddOptions) { open(source, isFile: isFile, options: options) }
+
+    /// nil options = show the dialog.
+    private func open(_ source: String, isFile: Bool, options: AddOptions?) {
+        if !isFile, Self.isWebAddress(source) { download(source, options: options); return }
+        guard let inspection = checked(source, isFile: isFile) else { return }
+        if let options {
+            add(source, isFile: isFile, options: options, inspection)
+        } else {
+            addQueue.append(isFile ? AddRequest(filePath: source) : AddRequest(magnet: source))
+        }
+    }
+
+    private func add(_ source: String, isFile: Bool, options: AddOptions, _ inspection: AddInspection) {
+        engine.addTorrent(source, isFile: isFile, options: options)
+        system.torrentAdded()
+        // The server may still refuse it, and then the file is needed.
+        guard !isRemote else { return }
+        // Files this app downloaded itself are in a temporary folder and go away anyway.
+        if isFile, TorrentSettings.deleteTorrentAfterAdding, !source.hasPrefix(FileManager.default.temporaryDirectory.path) {
+            try? FileManager.default.trashItem(at: URL(fileURLWithPath: source), resultingItemURL: nil)
+        }
+    }
+
+    /// The Add dialog's Add button.
+    func finish(_ request: AddRequest, source: String, isFile: Bool, options: AddOptions) {
+        cancel(request)
+        if !isFile, Self.isWebAddress(source) { download(source, options: nil); return }
+        guard let inspection = checked(source, isFile: isFile) else { return }
+        add(source, isFile: isFile, options: options, inspection)
+    }
+
+    func cancel(_ request: AddRequest) { addQueue.removeAll { $0.id == request.id } }
+
+    func addLink() { showsLinks = true }
+
+    /// One link per line: magnet links, addresses of torrent files, or bare info hashes.
+    static func links(in text: String) -> [URL] {
+        text.split(whereSeparator: \.isNewline).compactMap { line in
+            let line = line.trimmingCharacters(in: .whitespaces)
+            if line.lowercased().hasPrefix("magnet:") || isWebAddress(line) { return URL(string: line) }
+            let isHex = line.allSatisfy(\.isHexDigit)
+            if isHex && line.count == 40 || line.count == 32 && line.range(of: "^[A-Za-z2-7]+$", options: .regularExpression) != nil {
+                return URL(string: "magnet:?xt=urn:btih:\(line)")
+            }
+            return isHex && line.count == 64 ? URL(string: "magnet:?xt=urn:btmh:1220\(line)") : nil
+        }
+    }
+
+    func chooseTorrentFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.torrent]
+        if panel.runModal() == .OK { open(panel.urls) }
+    }
+
+    /// ⌘V in the list: add the links on the clipboard.
+    func paste() { open(Self.links(in: NSPasteboard.general.string(forType: .string) ?? "")) }
+
+    func finish(_ merge: PendingMerge, mergeTrackers: Bool) {
+        if mergeTrackers { engine.mergeTrackers(merge.torrentID, trackers: merge.trackers) }
+        pendingMerges.removeAll { $0.id == merge.id }
+    }
+
+    private func addWatched(_ file: URL, _ folder: WatchedFolder) -> Bool {
+        var options = AddOptions.defaults
+        if !folder.category.isEmpty { options.category = folder.category }
+        if !folder.savePath.isEmpty { options.savePath = folder.savePath; options.isAutoManaged = false }
+        let sources: [(String, Bool)] = file.pathExtension.lowercased() == "magnet"
+            ? Self.links(in: (try? String(contentsOf: file, encoding: .utf8)) ?? "").map { ($0.absoluteString, false) }
+            : [(file.path, true)]
+        var added = false
+        for (source, isFile) in sources {
+            guard let inspection = inspect(source, isFile: isFile) else { continue }
+            if inspection.existingID == nil { engine.addTorrent(source, isFile: isFile, options: options) }
+            added = true
+        }
+        if !added { log("\u{201C}\(file.lastPathComponent)\u{201D} in a watched folder isn\u{2019}t a valid torrent.", .warning) }
+        return added
+    }
+
+    /// nil when there is nothing to add: the source is unreadable (says so) or the torrent is
+    /// already in the list (offers to merge the trackers).
+    private func checked(_ source: String, isFile: Bool) -> AddInspection? {
+        guard let inspection = inspect(source, isFile: isFile) else {
+            errorMessage = isFile
+                ? "\u{201C}\((source as NSString).lastPathComponent)\u{201D} is not a valid torrent file."
+                : "That is not a valid magnet link."
+            return nil
+        }
+        if let existing = inspection.existingID {
+            switch TorrentSettings.number("mergeTrackers", 0) {
+            case 1: engine.mergeTrackers(existing, trackers: inspection.trackers)
+            case 2: errorMessage = "\u{201C}\(inspection.name)\u{201D} is already in the list."
+            default: pendingMerges.append(PendingMerge(torrentID: existing, name: inspection.name, trackers: inspection.trackers))
+            }
+            return nil
+        }
+        return inspection
+    }
+
+    static func isWebAddress(_ text: String) -> Bool {
+        let text = text.lowercased()
+        return text.hasPrefix("http://") || text.hasPrefix("https://")
+    }
+
+    /// Fetches a .torrent file from the web, then carries on as if it had been opened from disk.
+    private func download(_ address: String, options: AddOptions?) {
+        guard let url = URL(string: address) else { errorMessage = "That is not a valid address."; return }
+        Task {
+            do {
+                let (data, response) = try await ProxyConfiguration.session(for: \.forGeneral).data(from: url)
+                if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                    errorMessage = "The server answered with error \(http.statusCode)."
+                    return
+                }
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let name = (response.suggestedFilename as NSString?)?.deletingPathExtension ?? "download"
+                let file = folder.appendingPathComponent(name).appendingPathExtension("torrent")
+                try data.write(to: file)
+                open(file.path, isFile: true, options: options)
+            } catch {
+                errorMessage = "The torrent file couldn\u{2019}t be downloaded. \(error.localizedDescription)"
+            }
+        }
+    }
+
+    // MARK: - Importing from qBittorrent
+
+    func isInList(_ entry: QBittorrentLibrary.Entry) -> Bool {
+        torrents.contains { $0.infoHashV1 == entry.id || (!$0.infoHashV2.isEmpty && $0.infoHashV2.hasPrefix(entry.id)) }
+    }
+
+    func importLibrary(_ library: QBittorrentLibrary, entries: [QBittorrentLibrary.Entry], startRunning: Bool, copySettings: Bool) {
+        // Settings first, so the torrents start under the right limits.
+        if copySettings {
+            for setting in library.settings {
+                for (key, value) in setting.values where key != "useAltSpeedLimits" { UserDefaults.standard.set(value, forKey: key) }
+                if let alternative = setting.values["useAltSpeedLimits"] as? Bool { alternativeSpeedLimits = alternative }
+            }
+            engine.reloadSettings()
+        }
+        engine.importTorrents(entries, categories: library.categories, startRunning: startRunning)
+        sidebar.showAll()
+        showsImport = false
+    }
+
+    func inspect(_ source: String, isFile: Bool) -> AddInspection? {
+        guard var inspection = engine.inspect(source, isFile: isFile) else { return nil }
+        // Adding again what was just removed: it isn't in the list, so it is no duplicate.
+        if let id = inspection.existingID, leaving.contains(id) {
+            finishRemoval()
+            inspection.existingID = nil
+        }
+        return inspection
+    }
+
+    // MARK: - Commands on a group of torrents
+
+    func start(_ ids: Set<Torrent.ID>) { ids.forEach(engine.resume) }
+    func stop(_ ids: Set<Torrent.ID>) { ids.forEach(engine.pause) }
+    func startAll() { torrents.filter(\.state.isPaused).forEach { engine.resume($0.id) } }
+    func stopAll() { torrents.filter { !$0.state.isPaused }.forEach { engine.pause($0.id) } }
+
+    func ask(_ prompt: TorrentPrompt) {
+        promptText = switch prompt {
+        case .rename(let id): torrent(id)?.name ?? ""
+        case .comment(let id): torrent(id)?.comment ?? ""
+        case .editTracker(_, let url), .editWebSeed(_, let url): url
+        case .location(let ids): ids.first.flatMap(torrent)?.finalPath ?? ""
+        case .categoryPath(let name): categoryPath(name) ?? ""
+        default: ""
+        }
+        self.prompt = prompt
+    }
+
+    /// Every Remove command ends up here, so "Confirm when removing" applies to all of them.
+    func requestRemoval(_ ids: Set<Torrent.ID>) {
+        guard !ids.isEmpty else { return }
+        if TorrentSettings.confirmOnDelete { ask(.remove(ids)) } else { beginRemoval(ids, files: .keep, wasAsked: false) }
+    }
+
+    /// At once and for good, for requests that come from outside the app.
+    func remove(_ ids: Set<Torrent.ID>, files: RemovedFiles) {
+        ids.forEach { engine.remove($0, files: files) }
         selection.subtract(ids)
     }
 
+    /// Takes them out of the list and stops them. The engine lets go of them, and of their files,
+    /// when the time to undo is over.
+    func beginRemoval(_ ids: Set<Torrent.ID>, files: RemovedFiles, wasAsked: Bool) {
+        finishRemoval()
+        let gone = torrents.filter { ids.contains($0.id) }
+        guard !gone.isEmpty else { return }
+        let running = gone.filter { !$0.state.isPaused }
+        let removable = RemovalQuestion.removable(gone, isRemote: isRemote)
+        running.forEach { engine.pause($0.id) }
+        removal = Removal(torrents: Set(gone.map(\.id)), name: gone.count == 1 ? gone[0].name : nil,
+                          running: Set(running.map(\.id)), forced: Set(running.filter(\.isForced).map(\.id)),
+                          files: files, offer: wasAsked ? nil : removable, hasFiles: removable != nil)
+        leaving.formUnion(ids)
+        showTorrents()
+        selection.subtract(ids)
+        holdRemoval(false)
+    }
+
+    /// Waits as long as `hold` is true, then the full time again.
+    func holdRemoval(_ hold: Bool) {
+        guard removal != nil else { return }
+        removalTimer?.cancel()
+        removal?.end = hold ? nil : .now + Removal.time
+        guard !hold else { return }
+        removalTimer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Removal.time))
+            if !Task.isCancelled { self?.finishRemoval() }
+        }
+    }
+
+    func removeFilesToo() {
+        guard let offer = removal?.offer else { return }
+        removal?.files = offer
+    }
+
+    func undoRemoval() {
+        guard let removal else { return }
+        removalTimer?.cancel()
+        self.removal = nil
+        leaving.subtract(removal.torrents)
+        for id in removal.running { if removal.forced.contains(id) { engine.forceStart(id) } else { engine.resume(id) } }
+        showTorrents()
+        selection = removal.torrents
+    }
+
+    func finishRemoval() {
+        guard let removal else { return }
+        removalTimer?.cancel()
+        self.removal = nil
+        removal.torrents.forEach { engine.remove($0, files: removal.files) }
+    }
+
+    func queueMove(_ ids: Set<Torrent.ID>, _ move: QueueMove) {
+        // Moving a block keeps its own order only if it is walked from the right end.
+        let ordered = torrents.filter { ids.contains($0.id) }.sorted { $0.queueSort < $1.queueSort }.map(\.id)
+        let walk = move == .top || move == .down ? ordered.reversed() : ordered
+        walk.forEach { engine.queueMove($0, move) }
+    }
+
+    func toggleTag(_ tag: String, on ids: Set<Torrent.ID>, enabled: Bool) {
+        for torrent in torrents where ids.contains(torrent.id) {
+            var tags = Set(torrent.tags)
+            if enabled { tags.insert(tag) } else { tags.remove(tag) }
+            engine.setTags(torrent.id, tags: tags.sorted())
+        }
+    }
+
+    // MARK: - Groups in the sidebar
+
+    func torrents(in selection: SidebarSelection) -> Set<Torrent.ID> { Set(torrents.filter { matches($0, selection) }.map(\.id)) }
+
+    func createTag(_ name: String) { engine.createTag(name) }
+    func deleteTag(_ name: String) {
+        sidebar.clear(.tag(name))
+        engine.deleteTag(name)
+    }
+    func deleteUnusedTags() { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } }.forEach(deleteTag) }
+    func deleteUnusedCategories() {
+        categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }.forEach(deleteCategory)
+    }
+
+    /// Takes a tracker away from every torrent that has it.
+    func removeTracker(host: String) {
+        for torrent in torrents {
+            let urls = torrent.trackers.map(\.url).filter { Self.trackerHost($0) == host }
+            if !urls.isEmpty { engine.removeTrackers(torrent.id, urls: urls) }
+        }
+        sidebar.clear(.tracker(host))
+    }
+
+    // MARK: - Trackers, peers and files
+
+    func replaceTracker(_ id: Torrent.ID, _ old: String, with new: String) {
+        guard let torrent = torrent(id) else { return }
+        engine.setTrackers(id, torrent.trackers.filter { !$0.isPeerSource }.map {
+            TrackerEdit(url: $0.url == old ? new : $0.url, tier: Int($0.tier) ?? 0)
+        })
+    }
+
+    /// One tracker per line, with an empty line between tiers.
+    func trackersText(_ id: Torrent.ID) -> String {
+        let trackers = (torrent(id)?.trackers ?? []).filter { !$0.isPeerSource }
+        let tiers = Dictionary(grouping: trackers) { Int($0.tier) ?? 0 }
+        return tiers.keys.sorted().map { tiers[$0]!.map(\.url).joined(separator: "\n") }.joined(separator: "\n\n")
+    }
+
+    static func tiers(in text: String) -> [[String]] {
+        text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            .split(separator: "", omittingEmptySubsequences: true).map(Array.init)
+    }
+
+    func setTrackers(_ id: Torrent.ID, text: String) {
+        engine.setTrackers(id, Self.tiers(in: text).enumerated().flatMap { tier, urls in urls.map { TrackerEdit(url: $0, tier: tier) } })
+    }
+
+    func addPeers(_ id: Torrent.ID, text: String) {
+        let addresses = text.split(whereSeparator: \.isWhitespace).map(String.init)
+        let count = engine.addPeers(id, addresses: addresses)
+        if count < addresses.count {
+            errorMessage = "\(addresses.count - count) of the addresses can\u{2019}t be used. Write them as 192.0.2.1:6881 or [2001:db8::1]:6881."
+        }
+    }
+
+    func banPeers(_ peers: [Peer]) {
+        if isRemote {
+            engine.banPeers(peers.map { $0.ip.contains(":") ? "[\($0.ip)]:\($0.port)" : $0.address })
+        } else {
+            banPeers(Set(peers.map(\.ip)))
+        }
+    }
+
+    func banPeers(_ addresses: Set<String>) {
+        let all = Set(TorrentSettings.bannedPeers).union(addresses)
+        UserDefaults.standard.set(all.sorted().joined(separator: "\n"), forKey: "bannedPeers")
+        addresses.sorted().forEach { log("\($0) is banned.") }
+        engine.reloadSettings()
+    }
+
+    // MARK: - What happens by itself
+
+    func log(_ message: String, _ level: LogEntry.Level = .normal) { logStore.add(message, level) }
+
+    /// The log and the notifications are all that a remote torrent's events are for: what
+    /// Settings says to run is about the files on this Mac.
+    private func handleRemote(_ events: [EngineEvent]) {
+        for event in events {
+            let name = "\u{201C}\(event.message)\u{201D} on \(remote?.server.displayName ?? "")"
+            logStore.add(event.kind == .added ? "Added: \(name)" : "Finished: \(name)", event.level, date: event.date)
+            if event.kind == .finished, let torrent = torrents.first(where: { $0.hash == event.hash }) ?? engine.torrents.first(where: { $0.hash == event.hash }) {
+                system.torrentFinished(torrent, on: remote?.server.displayName)
+            }
+        }
+    }
+
+    private func handle(_ events: [EngineEvent]) {
+        if isRemote { handleRemote(events); return }
+        for event in events {
+            let name = "\u{201C}\(event.message)\u{201D}"
+            let text: String
+            switch event.kind {
+            case .peerBlocked: logStore.addBlockedPeer(event.message, date: event.date); continue
+            case .added: text = "Added: \(name)"; event.hash.map { _ = justAdded.insert($0) }
+            case .addFailed: text = "A torrent couldn\u{2019}t be added. \(event.message)"
+            case .metadata:
+                text = "The file list has arrived: \(name)"
+                if let torrent = torrents.first(where: { $0.hash == event.hash }) { Automation.metadataKnown(torrent, data: engine.torrentData(torrent.id)) }
+            case .checked: text = "Checked: \(name)"
+            case .finished: text = "Finished: \(name)"; event.hash.map { justFinished[$0] = 0 }
+            case .moved: text = "Moved: \(event.message)"
+            case .externalAddress: text = "External address: \(event.message)"; DynamicDNS.addressChanged(event.message)
+            case .log, .error: text = event.message
+            case .filesLeft:
+                text = event.message
+                errorTitle = "Couldn\u{2019}t Move the Files to the Trash"
+                errorMessage = event.message
+            }
+            logStore.add(text, event.level, date: event.date)
+        }
+    }
+
+    /// Runs what waited for a torrent: a new one has to be in the list, and a finished one has
+    /// to be in its final folder, under its final name.
+    private func runPendingActions() {
+        guard !justAdded.isEmpty || !justFinished.isEmpty else { return }
+        for torrent in torrents {
+            if justAdded.remove(torrent.hash) != nil {
+                Automation.torrentAdded(torrent)
+                if torrent.hasMetadata { Automation.metadataKnown(torrent, data: engine.torrentData(torrent.id)) }
+            }
+            guard let quiet = justFinished[torrent.hash] else { continue }
+            guard torrent.finishPath == nil, torrent.state != .moving, torrent.state != .checking else { justFinished[torrent.hash] = 0; continue }
+            justFinished[torrent.hash] = quiet + 1
+            guard quiet >= 2 else { continue }
+            justFinished[torrent.hash] = nil
+            system.torrentFinished(torrent)
+            Automation.torrentFinished(torrent, data: engine.torrentData(torrent.id))
+            if whenDone != .nothing, justFinished.isEmpty, !torrents.contains(where: { $0.progress < 1 && !$0.state.isPaused && $0.state != .error }) {
+                startCountdown()
+            }
+        }
+        let known = Set(torrents.map(\.hash))
+        justFinished = justFinished.filter { known.contains($0.key) }
+    }
+
+    private func startCountdown() {
+        guard whenDoneCountdown == nil else { return }
+        whenDoneCountdown = 20
+        Task {
+            while let left = whenDoneCountdown, left > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                if whenDoneCountdown != nil { whenDoneCountdown = left - 1 }
+            }
+            guard whenDoneCountdown != nil else { return }
+            whenDoneCountdown = nil
+            whenDone.perform()
+        }
+    }
+
+    func cancelWhenDone() { whenDoneCountdown = nil; whenDone = .nothing }
+
+    /// The trackers to add to new downloads can come from a list on the web.
+    func fetchExtraTrackers() {
+        guard TorrentSettings.flag("extraTrackersURLEnabled", false), let url = URL(string: TorrentSettings.text("extraTrackersURL")),
+              Self.isWebAddress(url.absoluteString) else { return }
+        Task {
+            guard let (data, _) = try? await ProxyConfiguration.session(for: \.forGeneral).data(from: url) else {
+                log("The list of extra trackers couldn\u{2019}t be downloaded.", .warning)
+                return
+            }
+            let lines = String(decoding: data, as: UTF8.self).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { line in ["udp://", "http://", "https://", "wss://"].contains { line.hasPrefix($0) } }
+            UserDefaults.standard.set(lines.joined(separator: "\n"), forKey: "extraTrackersFetched")
+            log("\(lines.count) extra trackers are ready for new downloads.", .info)
+        }
+    }
+
+    // MARK: - Lock
+
+    static var isLockSet: Bool { !TorrentSettings.text("lockPassword").isEmpty }
+    func lock() { isLocked = Self.isLockSet }
+    func unlock(_ password: String) -> Bool {
+        guard PasswordHash.matches(password, TorrentSettings.text("lockPassword")) else { return false }
+        isLocked = false
+        return true
+    }
+
+    func addTrackers(_ id: Torrent.ID, urls: [String]) { engine.mergeTrackers(id, trackers: urls) }
+    func removeTrackers(_ id: Torrent.ID, urls: [String]) { engine.removeTrackers(id, urls: urls) }
+
+    // MARK: - Finder and clipboard
+
+    /// Shows the torrent's own file or folder selected in Finder, or the folder it will be in
+    /// when nothing is on disk yet.
+    func showInFinder(_ id: Torrent.ID) {
+        guard !isRemote, let torrent = torrent(id), !torrent.savePath.isEmpty else { return }
+        Self.showInFinder(content: torrent.contentPath, folder: torrent.savePath)
+    }
+
+    static func showInFinder(content: String, folder: String) {
+        if FileManager.default.fileExists(atPath: content) {
+            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: content)])
+        } else {
+            NSWorkspace.shared.open(URL(fileURLWithPath: folder))
+        }
+    }
+
+    /// Copies one thing about each torrent, a line for each.
+    func copy(_ ids: Set<Torrent.ID>, _ value: (Torrent) -> String) {
+        Self.copy(torrents.filter { ids.contains($0.id) }.map(value).filter { !$0.isEmpty }.joined(separator: "\n"))
+    }
+
+    func copyMagnetLinks(_ ids: Set<Torrent.ID>) {
+        let links = torrents.filter { ids.contains($0.id) }.compactMap { engine.magnetLink(for: $0.id) }
+        Self.copy(links.joined(separator: "\n"))
+    }
+
+    static func copy(_ string: String) {
+        guard !string.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(string, forType: .string)
+    }
+
+    func chooseLocation(_ ids: Set<Torrent.ID>, primary: Torrent.ID) {
+        if isRemote { ask(.location(ids)); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Move Here"
+        if let torrent = torrent(primary) { panel.directoryURL = URL(fileURLWithPath: torrent.savePath) }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        ids.forEach { engine.setLocation($0, path: url.path) }
+    }
+
+    /// One torrent asks for a file name, several for a folder.
+    func chooseExport(_ ids: Set<Torrent.ID>) {
+        guard ids.count > 1 else { ids.first.map(chooseExport); return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Export Here"
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        let chosen = torrents.filter { ids.contains($0.id) }
+        var left = chosen.count, failed = 0
+        for torrent in chosen {
+            let name = torrent.name.replacingOccurrences(of: "/", with: "_") + ".torrent"
+            engine.exportTorrent(torrent.id, to: folder.appendingPathComponent(name).path) { [weak self] worked in
+                left -= 1
+                if !worked { failed += 1 }
+                guard left == 0, failed > 0 else { return }
+                self?.errorMessage = "\(failed) torrent files couldn\u{2019}t be saved. A magnet link has none until its metadata has been downloaded."
+            }
+        }
+    }
+
+    func chooseExport(_ id: Torrent.ID) {
+        guard let torrent = torrent(id) else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = torrent.name + ".torrent"
+        panel.allowedContentTypes = [.torrent]
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        engine.exportTorrent(id, to: url.path) { [weak self] worked in
+            if !worked { self?.errorMessage = "The torrent file couldn\u{2019}t be saved. A magnet link has none until its metadata has been downloaded." }
+        }
+    }
+
     // Per-torrent actions (used by the context menu).
-    func start(_ id: Torrent.ID) { engine.resume(id) }
-    func stop(_ id: Torrent.ID) { engine.pause(id) }
     func forceStart(_ id: Torrent.ID) { engine.forceStart(id) }
     func forceRecheck(_ id: Torrent.ID) { engine.forceRecheck(id) }
     func forceReannounce(_ id: Torrent.ID) { engine.forceReannounce(id) }
-    func remove(_ id: Torrent.ID, deleteFiles: Bool) { engine.remove(id, deleteFiles: deleteFiles) }
-    func setLocation(_ id: Torrent.ID, path: String) { engine.setLocation(id, path: path) }
     func renameTorrent(_ id: Torrent.ID, name: String) { engine.renameTorrent(id, name: name) }
     func setSequential(_ id: Torrent.ID, enabled: Bool) { engine.setSequential(id, enabled: enabled) }
     func setDownloadLimit(_ id: Torrent.ID, kiB: Int) { engine.setDownloadLimit(id, bytesPerSecond: kiB * 1024) }
@@ -187,26 +1013,25 @@ final class AppModel {
     func setRatioLimit(_ id: Torrent.ID, ratio: Double?) { engine.setRatioLimit(id, ratio: ratio) }
     func setSeedTimeLimit(_ id: Torrent.ID, minutes: Int?) { engine.setSeedTimeLimit(id, minutes: minutes) }
     func setFirstLastPiece(_ id: Torrent.ID, enabled: Bool) { engine.setFirstLastPiece(id, enabled: enabled) }
-    @discardableResult func exportTorrent(_ id: Torrent.ID, to path: String) -> Bool { engine.exportTorrent(id, to: path) }
     func setCategoryPath(_ name: String, path: String) { engine.setCategoryPath(name, path: path) }
     func categoryPath(_ name: String) -> String? { engine.categoryPath(name) }
     func createCategory(_ name: String) { engine.createCategory(name) }
     func deleteCategory(_ name: String) {
         // The deleted row vanishes from the sidebar; if it was the active filter, fall back
         // to All so the list doesn't filter to an empty, unrecoverable state.
-        if sidebarSelection == .category(name) { sidebarSelection = .status(.all) }
+        sidebar.clear(.category(name))
         engine.deleteCategory(name)
     }
-    func queueMove(_ id: Torrent.ID, _ move: QueueMove) { engine.queueMove(id, move) }
     func setCategory(_ id: Torrent.ID, _ category: String) { engine.setCategory(id, category: category) }
-    func setTags(_ id: Torrent.ID, _ tags: [String]) { engine.setTags(id, tags: tags) }
-    func magnetLink(_ id: Torrent.ID) -> String? { engine.magnetLink(for: id) }
-    func reloadSettings() { engine.reloadSettings() }
+    func reloadSettings() {
+        engine.reloadSettings()
+        guard !isRemote, !AppFolders.usesSampleData else { return }
+        web.reload()
+        EmbeddedTracker.reload()
+        CountryLookup.shared.prepare()
+    }
 
     func torrent(_ id: Torrent.ID) -> Torrent? { torrents.first { $0.id == id } }
-
-    var categoryNames: [String] { categories.map(\.name) }
-    var tagNames: [String] { Array(Set(torrents.flatMap(\.tags))).sorted() }
 }
 
 struct SpeedSample: Identifiable {

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>SwiftTorrent</title>
+<link rel="stylesheet" href="web_style.css">
+
+<form id="login" hidden>
+  <h1>SwiftTorrent</h1>
+  <label>Name <input name="username" autocomplete="username" required></label>
+  <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+  <button>Sign In</button>
+  <p id="login-error" role="alert"></p>
+</form>
+
+<main id="app" hidden>
+  <header>
+    <button id="add" class="main">Add…</button>
+    <button data-do="start">Start</button>
+    <button data-do="stop">Stop</button>
+    <button data-do="delete">Remove…</button>
+    <select id="filter" aria-label="Status">
+      <option value="all">All</option><option value="downloading">Downloading</option><option value="seeding">Seeding</option>
+      <option value="completed">Completed</option><option value="stopped">Stopped</option><option value="active">Active</option><option value="errored">Errored</option>
+    </select>
+    <select id="category" aria-label="Category"><option value="">All categories</option></select>
+    <input id="search" type="search" placeholder="Filter" aria-label="Filter by name">
+    <button id="logout">Sign Out</button>
+  </header>
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th><input type="checkbox" id="all" aria-label="Select all"></th>
+        <th data-sort="name">Name</th><th data-sort="size">Size</th><th data-sort="progress">Progress</th><th data-sort="state">Status</th>
+        <th data-sort="dlspeed">Down</th><th data-sort="upspeed">Up</th><th data-sort="eta">ETA</th><th data-sort="ratio">Ratio</th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <p id="empty" hidden>No torrents</p>
+  </div>
+  <footer><span id="free"></span><span id="speeds"></span><label><input type="checkbox" id="turtle"> Alternative limits</label></footer>
+</main>
+
+<dialog id="add-dialog">
+  <form method="dialog">
+    <h2>Add Torrents</h2>
+    <label>Links, one per line <textarea name="urls" rows="5"></textarea></label>
+    <label>Torrent files <input name="torrents" type="file" accept=".torrent" multiple></label>
+    <label>Category <input name="category" list="categories"></label>
+    <datalist id="categories"></datalist>
+    <label>Save to <input name="savepath" placeholder="The usual folder"></label>
+    <label class="check"><input name="stopped" type="checkbox"> Don’t start yet</label>
+    <div class="buttons"><button value="cancel" formnovalidate>Cancel</button><button value="add" class="main">Add</button></div>
+  </form>
+</dialog>
+
+<dialog id="delete-dialog">
+  <form method="dialog">
+    <h2>Remove <span id="delete-count"></span>?</h2>
+    <label class="check"><input name="files" type="checkbox"> Also delete the downloaded files</label>
+    <div class="buttons"><button value="cancel">Cancel</button><button value="delete" class="danger">Remove</button></div>
+  </form>
+</dialog>
+<script src="web_app.js"></script>
+</html>

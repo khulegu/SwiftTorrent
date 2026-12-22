@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Build a Developer ID-signed, Apple-notarized release of QbittorrentSwift.
+# Build a Developer ID-signed, Apple-notarized release of qBittorrentSwift.
 #
 # libtorrent + OpenSSL are linked STATICALLY (see scripts/build-deps.sh), so the
 # app bundle contains no third-party dylibs: there's nothing to relink or bundle,
@@ -25,10 +25,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-PROJECT="QbittorrentSwift.xcodeproj"
-SCHEME="QbittorrentSwift"
-ENTITLEMENTS="QbittorrentSwift.entitlements"
+PROJECT="qBittorrentSwift.xcodeproj"
+SCHEME="qBittorrentSwift"
+ENTITLEMENTS="qBittorrentSwift.entitlements"
 NOTARY_PROFILE="${NOTARY_PROFILE:-QBT_NOTARY}"
+TEAM_ID="Y5B2XRS72W"   # Khulegu Batnasan; never sign with another team's certificate
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 
@@ -43,10 +44,10 @@ bold "Preflight"
 
 if [[ -z "${DEVID:-}" ]]; then
   DEVID="$(security find-identity -v -p codesigning 2>/dev/null \
-    | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -1)"
+    | sed -n "s/.*\"\(Developer ID Application: [^\"]*($TEAM_ID)\)\".*/\1/p" | head -1)"
 fi
 [[ -n "$DEVID" ]] || die \
-  "No 'Developer ID Application' certificate found in the keychain. Create one in
+  "No 'Developer ID Application' certificate for team $TEAM_ID in the keychain. Create one in
   Xcode > Settings > Accounts > Manage Certificates, then re-run. See RELEASE.md."
 
 xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 || die \
@@ -57,9 +58,11 @@ SETTINGS="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Rele
   -showBuildSettings 2>/dev/null)"
 setting() { awk -F' = ' -v k="$1" '$1 ~ "^ *"k"$" {print $2; exit}' <<<"$SETTINGS"; }
 VERSION="$(setting MARKETING_VERSION)"
-FULL_PRODUCT_NAME="$(setting FULL_PRODUCT_NAME)"   # QbittorrentSwift.app
-EXECUTABLE_NAME="$(setting EXECUTABLE_NAME)"        # QbittorrentSwift
+FULL_PRODUCT_NAME="$(setting FULL_PRODUCT_NAME)"   # qBittorrentSwift.app
+EXECUTABLE_NAME="$(setting EXECUTABLE_NAME)"        # qBittorrentSwift
 [[ -n "$FULL_PRODUCT_NAME" && -n "$EXECUTABLE_NAME" ]] || die "Could not read build settings."
+
+[[ "$DEVID" == *"($TEAM_ID)" ]] || die "Refusing to sign with '$DEVID': it is not team $TEAM_ID."
 
 echo "identity : $DEVID"
 echo "profile  : $NOTARY_PROFILE"

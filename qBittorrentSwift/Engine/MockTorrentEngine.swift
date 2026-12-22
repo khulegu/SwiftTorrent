@@ -8,6 +8,7 @@ final class MockTorrentEngine: TorrentEngine {
     private(set) var stats: SessionStats
 
     var onChange: (() -> Void)?
+    var onEvents: (([EngineEvent]) -> Void)?
 
     init() {
         let data = MockData.make()
@@ -17,7 +18,8 @@ final class MockTorrentEngine: TorrentEngine {
           dhtNodes: 193,
          downloadSpeed: 1_992_294,
           downloadSession: 19_084_902,
-         uploadSpeed: 0, uploadSession: 0
+         uploadSpeed: 734_003, uploadSession: 91_750_400,
+         connection: .online
         )
     }
 
@@ -46,7 +48,7 @@ final class MockTorrentEngine: TorrentEngine {
         }
     }
 
-    func remove(_ id: Torrent.ID, deleteFiles: Bool) {
+    func remove(_ id: Torrent.ID, files: RemovedFiles) {
         torrents.removeAll { $0.id == id }
         onChange?()
     }
@@ -61,6 +63,22 @@ final class MockTorrentEngine: TorrentEngine {
         guard let index = torrents.firstIndex(where: { $0.id == torrentID }) else { return }
         Self.setAll(&torrents[index].files, selected: selected)
         onChange?()
+    }
+
+    func setCategory(_ id: Torrent.ID, category: String) { update(id) { $0.category = category } }
+    func setTags(_ id: Torrent.ID, tags: [String]) { update(id) { $0.tags = tags } }
+    func renameTorrent(_ id: Torrent.ID, name: String) { update(id) { $0.name = name } }
+    func setSuperSeeding(_ id: Torrent.ID, enabled: Bool) { update(id) { $0.superSeeding = enabled } }
+    func setAutoManaged(_ id: Torrent.ID, enabled: Bool) { update(id) { $0.isAutoManaged = enabled } }
+    func setSequential(_ id: Torrent.ID, enabled: Bool) { update(id) { $0.sequential = enabled } }
+    func setFirstLastPiece(_ id: Torrent.ID, enabled: Bool) { update(id) { $0.firstLastPiece = enabled } }
+    func magnetLink(for id: Torrent.ID) -> String? { "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567" }
+
+    func inspect(_ source: String, isFile: Bool) -> AddInspection? {
+        guard isFile || source.lowercased().hasPrefix("magnet:") else { return nil }
+        return AddInspection(infoHash: "0123456789abcdef0123456789abcdef01234567",
+                             name: isFile ? ((source as NSString).lastPathComponent as NSString).deletingPathExtension : "Sample torrent",
+                             trackers: [], existingID: nil)
     }
 
     private func update(_ id: Torrent.ID, _ body: (inout Torrent) -> Void) {

@@ -22,6 +22,15 @@ enum Format {
         return "\(size(bytesPerSecond))/s"
     }
 
+    /// "2.4M", "312K": at most four characters, for the Dock icon and the menu bar.
+    static func shortSpeed(_ bytesPerSecond: Int64) -> String {
+        guard bytesPerSecond > 0 else { return "0K" }
+        var value = max(Double(bytesPerSecond) / 1024, 1), units = ["K", "M", "G"][...]
+        while value >= 999.5, units.count > 1 { value /= 1024; units.removeFirst() }
+        let hasDecimal = units.first != "K" && value < 9.95
+        return String(format: hasDecimal ? "%.1f" : "%.0f", value) + units.first!
+    }
+
     static func percent(_ fraction: Double) -> String {
         String(format: "%.1f%%", min(max(fraction, 0), 1) * 100)
     }

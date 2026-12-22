@@ -1,68 +1,58 @@
 import SwiftUI
 
-/// A native-feeling progress cell: a thin rounded capsule (accent fill over a quaternary
-/// track) with the percentage trailing in monospaced digits — the Finder copy / App Store
-/// download look. The fill is bounded to the bar's own height, so it never fights the
-/// surrounding `Table` row the way a cell-spanning `GeometryReader` would.
+/// The progress cell: a rounded rectangle with the percentage on it. In a selected row it turns
+/// white, following the row's own background, so it also looks right when the window is inactive.
 struct CustomProgressBar: View {
     var value: Double
-    var label: String? = nil
-    var fill: Color = Color.accentColor
-    /// Set when the bar sits on an emphasized (blue) selection highlight: the accent fill
-    /// would blend into the highlight, so render the bar in white and flip the text colors.
-    var emphasized: Bool = false
+    var fill: Color = .accentColor
 
-    private var clamped: Double { min(max(value, 0), 1) }
-    private var text: String { label ?? Format.percent(value) }
-
-    // On an emphasized row the cell background is the system selection blue, so the bar goes
-    // white; text over the (white) filled part needs a dark color, text over the (blue) track
-    // needs white. Off-selection it's the usual dark-on-light / white-on-accent split.
-    private var trackColor: Color { emphasized ? Color.white.opacity(0.3) : Color(nsColor: .quaternaryLabelColor) }
-    private var fillColor: Color { emphasized ? .white : fill }
-    private var textOnTrack: Color { emphasized ? .white : .primary }
-    private var textOnFill: Color { emphasized ? Color.accentColor : .white }
+    @Environment(\.backgroundProminence) private var prominence
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            let fillWidth = width * clamped
+        let selected = prominence == .increased
+        let fraction = min(max(value, 0), 1)
 
-            Capsule()
-                .fill(trackColor)
+        let shape = RoundedRectangle(cornerRadius: 4)
 
-            Capsule()
-                .fill(fillColor)
-                .frame(width: fillWidth)
-
-            // Base text, shown over the unfilled track.
-            Text(text)
+        GeometryReader { geometry in
+            let label = Text(Format.percent(value))
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(textOnTrack)
-                .frame(width: width, height: geo.size.height, alignment: .center)
+                .frame(width: geometry.size.width, height: geometry.size.height)
 
-            // Same text masked to the filled portion, in the over-fill color.
-            Text(text)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(textOnFill)
-                .frame(width: width, height: geo.size.height, alignment: .center)
-                .mask(alignment: .leading) {
-                    Rectangle()
-                        .frame(width: fillWidth)
-                }
+            // Cut to the outer shape, so a small part looks like the start of the bar and not like a dot.
+            Rectangle()
+                .fill(selected ? .white : fill)
+                .frame(width: geometry.size.width * fraction)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(selected ? Color.white.opacity(0.3) : Color(nsColor: .quaternaryLabelColor))
+                .clipShape(shape)
+            label
+                .foregroundStyle(selected ? .white : .primary)
+            // The same text in the colour that reads on the filled part.
+            label
+                .foregroundStyle(selected ? Color.accentColor : onFill)
+                .mask(alignment: .leading) { Rectangle().frame(width: geometry.size.width * fraction) }
         }
         .frame(height: 14)
+        .accessibilityElement()
+        .accessibilityLabel("Progress")
+        .accessibilityValue(Format.percent(value))
     }
+
+    /// Increase Contrast makes the blue lighter in the dark look, too light for white.
+    private var onFill: Color { colorScheme == .dark && contrast == .increased ? .black : .white }
 }
 
 #Preview {
     VStack(spacing: 10) {
         CustomProgressBar(value: 0.5)
-            .background(.red.opacity(0.2))
-        CustomProgressBar(value: 0.4)
-            .background(.red.opacity(0.2))
-        CustomProgressBar(value: 0.2, emphasized: true)
-            .background(.blue.opacity(0.2))
+        CustomProgressBar(value: 1, fill: QB.completed)
+        CustomProgressBar(value: 0.2)
+            .environment(\.backgroundProminence, .increased)
+            .background(.blue)
     }
+    .padding()
     .frame(width: 300)
 }

@@ -11,11 +11,11 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		AB00000000000000000000A4 /* QbittorrentSwift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = QbittorrentSwift.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB00000000000000000000A4 /* qBittorrentSwift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = qBittorrentSwift.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		AB00000000000000000000A6 /* QbittorrentSwift */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = QbittorrentSwift; sourceTree = "<group>"; };
+		AB00000000000000000000A6 /* qBittorrentSwift */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = qBittorrentSwift; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -33,7 +33,7 @@
 		AB00000000000000000000A2 = {
 			isa = PBXGroup;
 			children = (
-				AB00000000000000000000A6 /* QbittorrentSwift */,
+				AB00000000000000000000A6 /* qBittorrentSwift */,
 				AB00000000000000000000A3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,7 +41,7 @@
 		AB00000000000000000000A3 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AB00000000000000000000A4 /* QbittorrentSwift.app */,
+				AB00000000000000000000A4 /* qBittorrentSwift.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -49,9 +49,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		AB00000000000000000000A5 /* QbittorrentSwift */ = {
+		AB00000000000000000000A5 /* qBittorrentSwift */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = AB00000000000000000000B2 /* Build configuration list for PBXNativeTarget "QbittorrentSwift" */;
+			buildConfigurationList = AB00000000000000000000B2 /* Build configuration list for PBXNativeTarget "qBittorrentSwift" */;
 			buildPhases = (
 				AB00000000000000000000A7 /* Sources */,
 				AB00000000000000000000A8 /* Frameworks */,
@@ -62,11 +62,11 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				AB00000000000000000000A6 /* QbittorrentSwift */,
+				AB00000000000000000000A6 /* qBittorrentSwift */,
 			);
-			name = QbittorrentSwift;
-			productName = QbittorrentSwift;
-			productReference = AB00000000000000000000A4 /* QbittorrentSwift.app */;
+			name = qBittorrentSwift;
+			productName = qBittorrentSwift;
+			productReference = AB00000000000000000000A4 /* qBittorrentSwift.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -84,7 +84,7 @@
 					};
 				};
 			};
-			buildConfigurationList = AB00000000000000000000B1 /* Build configuration list for PBXProject "QbittorrentSwift" */;
+			buildConfigurationList = AB00000000000000000000B1 /* Build configuration list for PBXProject "qBittorrentSwift" */;
 			compatibilityVersion = "Xcode 14.0";
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
@@ -101,7 +101,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				AB00000000000000000000A5 /* QbittorrentSwift */,
+				AB00000000000000000000A5 /* qBittorrentSwift */,
 			);
 		};
 /* End PBXProject section */
@@ -250,13 +250,13 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = QBIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
-				CODE_SIGN_ENTITLEMENTS = QbittorrentSwift.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_ENTITLEMENTS = qBittorrentSwift.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = Y5B2XRS72W;
-				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_HARDENED_RUNTIME = NO;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				HEADER_SEARCH_PATHS = "$(SRCROOT)/Vendor/include";
@@ -296,7 +296,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "QbittorrentSwift/QbittorrentSwift-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "qBittorrentSwift/qBittorrentSwift-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
@@ -308,8 +308,8 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = QBIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CLANG_CXX_LANGUAGE_STANDARD = "gnu++17";
-				CODE_SIGN_ENTITLEMENTS = QbittorrentSwift.entitlements;
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_ENTITLEMENTS = qBittorrentSwift.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
@@ -354,7 +354,7 @@
 				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_OBJC_BRIDGING_HEADER = "QbittorrentSwift/QbittorrentSwift-Bridging-Header.h";
+				SWIFT_OBJC_BRIDGING_HEADER = "qBittorrentSwift/qBittorrentSwift-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -362,7 +362,7 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		AB00000000000000000000B1 /* Build configuration list for PBXProject "QbittorrentSwift" */ = {
+		AB00000000000000000000B1 /* Build configuration list for PBXProject "qBittorrentSwift" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AB00000000000000000000B3 /* Debug */,
@@ -371,7 +371,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		AB00000000000000000000B2 /* Build configuration list for PBXNativeTarget "QbittorrentSwift" */ = {
+		AB00000000000000000000B2 /* Build configuration list for PBXNativeTarget "qBittorrentSwift" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				AB00000000000000000000B5 /* Debug */,

@@ -1,46 +1,57 @@
 import SwiftUI
-import SwiftUIIntrospect
 
 @main
-struct QbittorrentSwiftApp: App {
-    // Under Xcode's SwiftUI preview harness (XOJIT), starting a real libtorrent session
-    // throws an uncaught C++ exception and aborts the preview. Previews don't need a real
-    // engine, so use the in-memory mock there; normal runs use libtorrent.
-    @State private var model = AppModel(
-        engine: ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            ? MockTorrentEngine()
-            : LibTorrentEngine())
+struct qBittorrentSwiftApp: App {
+    static let mainWindow = "main", creatorWindow = "creator", logWindow = "log", statisticsWindow = "statistics"
 
-    init() {
-        print("[SwiftTorrent] libtorrent linked, version \(LTEngineBridge.libtorrentVersion())")
-    }
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    /// This Mac's own session. Settings and the log are always about it.
+    @State private var model = AppModel.shared
+    @State private var servers = Servers.shared
+    @AppStorage("showMenuBarExtra") private var showMenuBarExtra = true
 
     var body: some Scene {
-        WindowGroup {
+        // One window: it shows the one session, and links opened in a browser belong in it.
+        Window("SwiftTorrent", id: Self.mainWindow) {
             ContentView()
-                .environment(model)
+                // Another computer's torrents are a new window content, not a change to this one.
+                .id(ObjectIdentifier(servers.current))
+                .modifier(ServerDialogs(servers: servers))
+                .modifier(Lockable(model: model))
+                .environment(servers.current)
+                .environment(servers)
                 .frame(minWidth: 900, minHeight: 600)
         }
         .windowToolbarStyle(.unified)
         .defaultSize(width: 1180, height: 820)
-        .commands {
-            CommandGroup(replacing: .newItem) {}
-        }
+        .commands { AppCommands(model: servers.current, servers: servers) }
+
         Settings {
             SettingsView()
+                .modifier(Lockable(model: model))
                 .environment(model)
-                // .modify {
-                //     // Making the settings resizable. Doesn't work. I guess it only works on sheets.
-                //     if #available(macOS 15.0, *) {
-                //     $0.presentationSizing(.fitted)
-                //     } else {
-                //     $0.introspect(.window, on: .macOS(.v14)) { window in
-                //         window.styleMask.formUnion(.resizable)
-                //     }
-                //     }
-                // }
         }
-        // .defaultSize(width: 700, height: 500)
-        // .windowResizability(.contentSize)
+
+        Window("Create Torrent", id: Self.creatorWindow) {
+            CreatorView().modifier(Lockable(model: model)).environment(model)
+        }
+        .windowResizability(.contentSize)
+
+        Window("Execution Log", id: Self.logWindow) {
+            LogView().modifier(Lockable(model: model)).environment(model)
+        }
+        .defaultSize(width: 760, height: 420)
+
+        Window("Statistics", id: Self.statisticsWindow) {
+            StatisticsView().modifier(Lockable(model: model)).environment(servers.current)
+        }
+        .windowResizability(.contentSize)
+
+        MenuBarExtra(isInserted: $showMenuBarExtra) {
+            MenuBarPanel(model: servers.current, servers: servers)
+        } label: {
+            MenuBarExtraLabel(model: servers.current)
+        }
+        .menuBarExtraStyle(.window)
     }
 }

@@ -1,6 +1,6 @@
 //
 //  Modifier.swift
-//  QbittorrentSwift
+//  qBittorrentSwift
 
 // Source - https://stackoverflow.com/a/71203870
 // Posted by Samps, modified by community. See post 'Timeline' for change history

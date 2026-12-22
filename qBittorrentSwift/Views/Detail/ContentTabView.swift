@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import QuickLook
 
 struct ContentTabView: View {
     @Environment(AppModel.self) private var model
@@ -7,6 +8,7 @@ struct ContentTabView: View {
     @State private var selection = Set<TorrentFile.ID>()
     @State private var renaming: TorrentFile?
     @State private var renameText = ""
+    @State private var previewed: URL?
 
     var body: some View {
         @Bindable var model = model
@@ -16,7 +18,9 @@ struct ContentTabView: View {
                 Button("Select All") { model.setAllFiles(selected: true) }
                 Button("Select None") { model.setAllFiles(selected: false) }
                 Spacer()
-                filterField($model.fileFilterText)
+                TextField("Filter Files", text: $model.fileFilterText)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 200)
             }
             .padding(8)
 
@@ -33,13 +37,13 @@ struct ContentTabView: View {
                         .toggleStyle(.checkbox)
 
                         Image(systemName: file.symbol)
-                            .foregroundStyle(file.iconTint)
+                            .foregroundStyle(RowTint(color: file.iconTint))
                             .frame(width: 16)
                         Text(file.name)
                             .lineLimit(1)
                     }
                 }
-                .width(min: 240, ideal: 380)
+                .width(min: 200, ideal: 340)
                 .customizationID("name")
 
                 TableColumn("Total Size") { Text(Format.size($0.size)).monospacedDigit() }
@@ -47,7 +51,7 @@ struct ContentTabView: View {
                     .customizationID("size")
 
                 TableColumn("Progress") { CustomProgressBar(value: $0.progress) }
-                    .width(min: 90, ideal: 130)
+                    .width(min: 80, ideal: 104)
                     .customizationID("progress")
 
                 TableColumn("Download Priority") {
@@ -66,10 +70,19 @@ struct ContentTabView: View {
                     .defaultVisibility(.hidden)
                     .customizationID("availability")
             }
-            .tableStyle(.inset(alternatesRowBackgrounds: true))
+            .tableStyle(.bordered(alternatesRowBackgrounds: true))
+            .compactTable(growing: "Name")
             .contextMenu(forSelectionType: TorrentFile.ID.self) { ids in
                 contextMenu(for: ids)
+            } primaryAction: { ids in
+                if !model.isRemote, let file = ids.first.flatMap(find) { open(file, reveal: false) }
             }
+            // Space looks inside a file, as in Finder.
+            .onKeyPress(.space) {
+                guard selection.count == 1, let file = selection.first.flatMap(find) else { return .ignored }
+                return preview(file) ? .handled : .ignored
+            }
+            .quickLookPreview($previewed)
         }
         .alert("Rename File", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $renameText)
@@ -85,11 +98,13 @@ struct ContentTabView: View {
     private func contextMenu(for ids: Set<TorrentFile.ID>) -> some View {
         let targets = ids.isEmpty ? selection : ids
         if let single = targets.count == 1 ? find(targets.first!) : nil {
-            Button("Open") { open(single, reveal: false) }
-            Button("Open Containing Folder") { open(single, reveal: true) }
-            if !single.isDirectory {
-                Button("Rename…") { renameText = single.name; renaming = single }
+            if !model.isRemote {
+                Button("Open") { open(single, reveal: false) }
+                Button("Quick Look") { _ = preview(single) }
+                Button("Show in Finder") { open(single, reveal: true) }
             }
+            Button("Rename…") { renameText = single.name; renaming = single }
+            Button("Copy Path") { AppModel.copy(model.filePath(single) ?? "") }
             Divider()
         }
         Menu("Priority") {
@@ -97,11 +112,27 @@ struct ContentTabView: View {
             Button("Normal") { setPriority(targets, .normal) }
             Button("High") { setPriority(targets, .high) }
             Button("Maximum") { setPriority(targets, .maximal) }
+            Divider()
+            Button("By Order in the List") { prioritizeInOrder(targets) }.disabled(targets.count < 2)
         }
     }
 
     private func setPriority(_ ids: Set<TorrentFile.ID>, _ priority: FilePriority) {
         for id in ids { model.setFilePriority(id, priority) }
+    }
+
+    /// The first third of the files comes first, then the second, then the rest.
+    private func prioritizeInOrder(_ ids: Set<TorrentFile.ID>) {
+        func flat(_ files: [TorrentFile]) -> [TorrentFile] { files.flatMap { [$0] + flat($0.children ?? []) } }
+        let ordered = flat(files).filter { ids.contains($0.id) && !$0.isDirectory }
+        let third = max(1, Int((Double(ordered.count) / 3).rounded(.up)))
+        for (index, file) in ordered.enumerated() { model.setFilePriority(file.id, [.maximal, .high, .normal][min(2, index / third)]) }
+    }
+
+    private func preview(_ file: TorrentFile) -> Bool {
+        guard !model.isRemote, let path = model.filePath(file), FileManager.default.fileExists(atPath: path) else { return false }
+        previewed = URL(fileURLWithPath: path)
+        return true
     }
 
     private func open(_ file: TorrentFile, reveal: Bool) {
@@ -130,21 +161,6 @@ struct ContentTabView: View {
         let all = model.selectedTorrent?.files ?? []
         guard !model.fileFilterText.isEmpty else { return all }
         return Self.filter(all, text: model.fileFilterText)
-    }
-
-    private func filterField(_ text: Binding<String>) -> some View {
-        HStack(spacing: 4) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-            TextField("Filter files...", text: text)
-                .textFieldStyle(.plain)
-                .frame(width: 200)
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Color(nsColor: .textBackgroundColor)))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color(nsColor: .separatorColor), lineWidth: 1))
     }
 
     private static func filter(_ files: [TorrentFile], text: String) -> [TorrentFile] {

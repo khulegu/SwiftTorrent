@@ -26,3 +26,13 @@ enum QB {
     static let lock = Color(hex: 0xF0A030)           // toolbar lock / alt-speed
     static let addBlue = Color(hex: 0x2D8CF0)
 }
+
+/// A qBittorrent colour for text or an icon in a table row. On the blue background of a
+/// selected row it gives way to the system's white, as Finder's tags and icons do.
+struct RowTint: ShapeStyle {
+    var color: Color
+
+    func resolve(in environment: EnvironmentValues) -> some ShapeStyle {
+        environment.backgroundProminence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(color)
+    }
+}

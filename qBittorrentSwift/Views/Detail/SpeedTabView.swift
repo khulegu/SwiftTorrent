@@ -5,6 +5,8 @@ struct SpeedTabView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
+
         VStack(alignment: .leading, spacing: 8) {
             Chart {
                 ForEach(model.speedHistory) { sample in
@@ -33,15 +35,16 @@ struct SpeedTabView: View {
                 }
             }
             .chartXAxis {
-                AxisMarks(values: .stride(by: 10)) { value in
+                AxisMarks(values: .stride(by: Double(model.speedPeriod.rawValue) / 6)) { value in
                     AxisGridLine()
                     AxisValueLabel {
                         if let seconds = value.as(Int.self) {
-                            Text("\(-seconds)s")
+                            Text(seconds == 0 ? "now" : "-" + Format.eta(-seconds))
                         }
                     }
                 }
             }
+            .chartXScale(domain: -model.speedPeriod.rawValue...0)
             .chartYAxis {
                 AxisMarks(position: .leading) { value in
                     AxisGridLine()
@@ -54,6 +57,8 @@ struct SpeedTabView: View {
             }
 
             HStack(spacing: 16) {
+                Picker("Period", selection: $model.speedPeriod) { ForEach(SpeedPeriod.allCases) { Text($0.label).tag($0) } }
+                    .labelsHidden().fixedSize().controlSize(.small)
                 legend(color: QB.downloading, label: "Download")
                 legend(color: QB.seeding, label: "Upload")
             }

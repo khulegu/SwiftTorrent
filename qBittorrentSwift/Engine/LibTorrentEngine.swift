@@ -1,32 +1,65 @@
+import AppKit
 import Foundation
 
 /// Drives a real libtorrent session through `LTEngineBridge`, polling once a second and
 /// mapping the snapshot onto the app's models with stable identities. Categories, tags and
 /// custom names — which libtorrent has no concept of — are kept here and persisted.
+///
+/// The poll itself (a batch of blocking libtorrent calls per torrent) runs on `pollQueue`;
+/// everything else — all state below, and every action — stays on the main thread.
 final class LibTorrentEngine: TorrentEngine {
     private(set) var torrents: [Torrent] = []
     private(set) var speedHistory: [SpeedSample] = []
     private(set) var stats: SessionStats = .zero
 
     var onChange: (() -> Void)?
+    var onEvents: (([EngineEvent]) -> Void)?
 
-    private let bridge: LTEngineBridge
+    let bridge: LTEngineBridge
+    private let pexEnabled = TorrentSettings.enablePeX
+
+    /// Added with "top of the queue"; moved there once the session lists them.
+    private var pendingTopOfQueue: Set<String> = []
+    /// First/last-piece priority needs the file list, which a magnet only gets later. Hashes
+    /// it has been applied to in this run.
+    private var firstLastApplied: Set<String> = []
+    /// "Recheck when complete" checks each download once.
+    var recheckedAfterCompletion: Set<String> = []
+    /// Finished in this run. libtorrent also says so at launch and after every recheck.
+    var finished: Set<String> = []
     private var timer: Timer?
     private var ticks = 0
+    private var terminationObserver: NSObjectProtocol?
+
+    private let pollQueue = DispatchQueue(label: "qBittorrentSwift.poll", qos: .userInitiated)
+    private var pollInFlight = false
+    private var pollSequence = 0
+    /// Hash → the newest poll started before its removal. A snapshot from that poll or an
+    /// earlier one may still list the torrent, and must not resurrect it in the UI.
+    private var removedAtPoll: [String: Int] = [:]
 
     // Stable identity across polls.
-    private var byHash: [String: Torrent] = [:]
+    private(set) var byHash: [String: Torrent] = [:]
     private var order: [String] = []
-    private var fileIDs: [String: [TorrentFile.ID]] = [:]           // per torrent: stable id per file index
-    private var dirIDs: [String: [String: TorrentFile.ID]] = [:]    // per torrent: stable id per directory path
-    private var fileGroup: [TorrentFile.ID: (hash: String, indices: [Int])] = [:]  // node → covered file indices
+    private var trees: [String: FileTree] = [:]
     private var detailFocus: Torrent.ID?
 
     private var downloadSamples: [Int64] = []
     private var uploadSamples: [Int64] = []
 
+    /// Totals of the sessions before this one.
+    private var pastTotals = UserTotals()
+    private var sessionTotals = UserTotals()
+    struct UserTotals: Codable { var download: Int64 = 0, upload: Int64 = 0 }
+    private let totalsURL: URL
+    /// What the last applied list of blocked addresses was read from.
+    private var appliedIPFilter: [String]?
+    private var appliedTorrentLimits: [Int]?
+    private var appliedPaths: [String] = []
+    private let filterQueue = DispatchQueue(label: "qBittorrentSwift.ipfilter", qos: .utility)
+
     // App-level organization layer.
-    private struct Organization: Codable {
+    struct Organization: Codable {
         var categories: [String: String] = [:]
         var tags: [String: [String]] = [:]
         var names: [String: String] = [:]
@@ -35,6 +68,13 @@ final class LibTorrentEngine: TorrentEngine {
         var firstLastPiece: Set<String> = []       // hashes with first/last-piece priority on
         var categoryPaths: [String: String] = [:]  // category name → default save path
         var knownCategories: Set<String> = []       // categories that persist even with no torrents
+
+        var finishPaths: [String: String] = [:]     // hash → folder to move to once complete
+        var inactiveLimits: [String: Int] = [:]     // minutes; <0 = unlimited, absent = use global
+        var limitActions: [String: ShareLimitAction] = [:]
+        var autoManaged: Set<String> = []           // hashes whose category decides the folder
+        var comments: [String: String] = [:]        // edited here; the torrent's own can't change
+        var knownTags: Set<String> = []
 
         init() {}
 
@@ -50,9 +90,30 @@ final class LibTorrentEngine: TorrentEngine {
             firstLastPiece = try c.decodeIfPresent(Set<String>.self, forKey: .firstLastPiece) ?? []
             categoryPaths = try c.decodeIfPresent([String: String].self, forKey: .categoryPaths) ?? [:]
             knownCategories = try c.decodeIfPresent(Set<String>.self, forKey: .knownCategories) ?? []
+            finishPaths = try c.decodeIfPresent([String: String].self, forKey: .finishPaths) ?? [:]
+            inactiveLimits = try c.decodeIfPresent([String: Int].self, forKey: .inactiveLimits) ?? [:]
+            limitActions = try c.decodeIfPresent([String: ShareLimitAction].self, forKey: .limitActions) ?? [:]
+            autoManaged = try c.decodeIfPresent(Set<String>.self, forKey: .autoManaged) ?? []
+            comments = try c.decodeIfPresent([String: String].self, forKey: .comments) ?? [:]
+            knownTags = try c.decodeIfPresent(Set<String>.self, forKey: .knownTags) ?? []
+        }
+
+        /// Forgets everything about one torrent.
+        mutating func forget(_ hash: String) {
+            categories[hash] = nil
+            tags[hash] = nil
+            names[hash] = nil
+            ratioLimits[hash] = nil
+            seedTimeLimits[hash] = nil
+            firstLastPiece.remove(hash)
+            finishPaths[hash] = nil
+            inactiveLimits[hash] = nil
+            limitActions[hash] = nil
+            autoManaged.remove(hash)
+            comments[hash] = nil
         }
     }
-    private var organization = Organization()
+    var organization = Organization()
     private let organizationURL: URL
 
     /// Well-seeded, Creative Commons. Prefilled in the Add sheet and auto-added when
@@ -61,18 +122,22 @@ final class LibTorrentEngine: TorrentEngine {
 
     init() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("QbittorrentSwift", isDirectory: true)
+            .appendingPathComponent("qBittorrentSwift", isDirectory: true)
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
         organizationURL = support.appendingPathComponent("organization.json")
 
-        bridge = LTEngineBridge(defaultSavePath: TorrentSettings.downloadPath)
+        totalsURL = support.appendingPathComponent("statistics.json")
+        if let data = try? Data(contentsOf: totalsURL), let totals = try? JSONDecoder().decode(UserTotals.self, from: data) { pastTotals = totals }
+
+        bridge = LTEngineBridge(defaultSavePath: TorrentSettings.downloadPath, enablePeX: pexEnabled)
         loadOrganization()
         applyConfig()
     }
 
     deinit {
         timer?.invalidate()
-        bridge.saveAllResumeData()
+        if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
+        bridge.flushResumeData()
     }
 
     func start() {
@@ -82,21 +147,63 @@ final class LibTorrentEngine: TorrentEngine {
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in self?.tick() }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
+
+        // Resume data is saved asynchronously, so a quit has to wait for it explicitly —
+        // otherwise everything since the last periodic save (up to 15 s) is lost.
+        terminationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.timer?.invalidate()
+            self?.saveTotals()
+            self?.bridge.flushResumeData()
+        }
         tick()
     }
 
+    /// Kicks off one poll on the background queue. If the previous one hasn't come back yet
+    /// (a huge session, a stalled disk) this tick is skipped rather than queued behind it.
     private func tick() {
-        let snapshot = bridge.refresh()
+        guard !pollInFlight else { return }
+        pollInFlight = true
+        pollSequence += 1
+        let sequence = pollSequence
+        // Fetch the (potentially large) peer list only for the torrent on screen.
+        let focusHash = detailFocus.flatMap { hash(for: $0) }
+        // Trackers and limits change rarely and cost a call per torrent.
+        let withTrackers = sequence < 3 || sequence % 5 == 0 || byHash.count < 50
+
+        pollQueue.async { [weak self, bridge] in
+            let snapshot = bridge.refreshWithFiles(for: focusHash.map { [$0] } ?? [], trackers: withTrackers)
+            let peers = focusHash.map { bridge.peers(for: $0) }
+            let detail = focusHash.map { bridge.detail(for: $0) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.pollInFlight = false
+                self.apply(snapshot, sequence: sequence, peers: peers, detail: detail, focusHash: focusHash)
+            }
+        }
+    }
+
+    private func apply(_ snapshot: LTSessionSnapshot, sequence: Int, peers: [LTPeerInfo]?, detail: LTTorrentDetail?, focusHash: String?) {
         stats = SessionStats(dhtNodes: snapshot.dhtNodes,
                              downloadSpeed: snapshot.downloadRate,
                              downloadSession: snapshot.totalDownload,
                              uploadSpeed: snapshot.uploadRate,
-                             uploadSession: snapshot.totalUpload)
+                             uploadSession: snapshot.totalUpload,
+                             connection: snapshot.hasIncomingConnections ? .online
+                                 : snapshot.listening ? .firewalled : .offline,
+                             allTimeDownload: pastTotals.download + snapshot.totalDownload,
+                             allTimeUpload: pastTotals.upload + snapshot.totalUpload,
+                             counters: snapshot.counters.mapValues(\.int64Value))
+        sessionTotals = UserTotals(download: snapshot.totalDownload, upload: snapshot.totalUpload)
 
         var present = Set<String>()
         var newOrder: [String] = []
+        // Removals this snapshot can no longer contradict are forgotten.
+        removedAtPoll = removedAtPoll.filter { $0.value >= sequence }
         for info in snapshot.torrents {
             let hash = info.infoHash
+            if removedAtPoll[hash] != nil { continue }   // removed after this poll started
             present.insert(hash)
             newOrder.append(hash)
             var torrent = byHash[hash] ?? Torrent(name: "", size: 0, progress: 0, state: .downloading,
@@ -107,28 +214,36 @@ final class LibTorrentEngine: TorrentEngine {
                                                   downloaded: 0, uploaded: 0)
             apply(info, to: &torrent)
             byHash[hash] = torrent
+            if torrent.state == .downloading { finished.remove(hash) }
+            if torrent.progress >= 1, torrent.state.isSeeding || torrent.state == .pausedUpload,
+               let path = organization.finishPaths.removeValue(forKey: hash) {
+                bridge.setLocation(hash, path: path)
+                byHash[hash]?.finishPath = nil
+                saveOrganization()
+            }
+            if pendingTopOfQueue.remove(hash) != nil { bridge.queueTop(hash) }
+            if info.hasMetadata, organization.firstLastPiece.contains(hash),
+               firstLastApplied.insert(hash).inserted {
+                bridge.setFirstLastPiecePriority(hash, enabled: true)
+            }
         }
         let departed = order.filter { !present.contains($0) }
         for hash in departed {
             byHash[hash] = nil
-            fileIDs[hash] = nil
-            dirIDs[hash] = nil
-        }
-        // Drop the departed torrents' file/dir nodes so fileGroup doesn't grow without
-        // bound across add/remove churn (each re-add mints fresh node UUIDs).
-        if !departed.isEmpty {
-            let gone = Set(departed)
-            fileGroup = fileGroup.filter { !gone.contains($0.value.hash) }
+            trees[hash] = nil
         }
         order = newOrder
 
-        // Fetch the (potentially large) peer list only for the torrent on screen.
-        if let focus = detailFocus, let hash = hash(for: focus), var torrent = byHash[hash] {
-            torrent.peers = bridge.peers(for: hash).map {
+        if let hash = focusHash, let peers, var torrent = byHash[hash] {
+            torrent.peers = peers.map {
                 Peer(ip: $0.ip, port: Int($0.port), countryFlag: "", connection: $0.connection,
                      flags: $0.flags, client: $0.client, progress: $0.progress,
                      downSpeed: $0.downSpeed, upSpeed: $0.upSpeed,
                      downloaded: $0.downloaded, uploaded: $0.uploaded)
+            }
+            if let detail {
+                torrent.webSeeds = detail.webSeeds
+                torrent.pieceMap = PieceMap(states: detail.pieceStates, peers: detail.pieceAvailability)
             }
             byHash[hash] = torrent
         }
@@ -140,9 +255,13 @@ final class LibTorrentEngine: TorrentEngine {
         recordSpeedSample(download: snapshot.downloadRate, upload: snapshot.uploadRate)
 
         ticks += 1
-        if ticks % 15 == 0 { bridge.saveAllResumeData() }
+        if ticks % 15 == 0 {
+            bridge.saveAllResumeData()
+            saveTotals()
+        }
 
         onChange?()
+        if !snapshot.events.isEmpty { handle(snapshot.events) }
     }
 
     private func apply(_ info: LTTorrentInfo, to torrent: inout Torrent) {
@@ -165,9 +284,32 @@ final class LibTorrentEngine: TorrentEngine {
         torrent.sequential = info.sequential
         torrent.availability = info.availability
         torrent.savePath = info.savePath
+        torrent.finishPath = organization.finishPaths[info.infoHash]
+        torrent.hash = info.infoHash
+        torrent.contentName = info.contentName
+        torrent.fileCount = Int(info.fileCount)
+        torrent.hasMetadata = info.hasMetadata
+        torrent.isPrivate = info.isPrivate
+        torrent.isForced = info.forced
+        torrent.superSeeding = info.superSeeding
+        torrent.isAutoManaged = organization.autoManaged.contains(info.infoHash)
+        torrent.usesDHT = !info.dhtDisabled
+        torrent.usesPeX = !info.pexDisabled
+        torrent.usesLSD = !info.lsdDisabled
+        torrent.sizeWanted = info.sizeWanted
+        torrent.sessionDownloaded = info.sessionDownloaded
+        torrent.sessionUploaded = info.sessionUploaded
+        torrent.activeTime = Int(info.activeTime)
+        torrent.idleSeconds = info.idleSeconds < 0 ? nil : Int(info.idleSeconds)
+        torrent.lastSeenComplete = info.lastSeenComplete > 0 ? Date(timeIntervalSince1970: TimeInterval(info.lastSeenComplete)) : nil
+        torrent.nextAnnounce = max(0, Int(info.nextAnnounce))
+        torrent.currentTracker = info.currentTracker
+        torrent.errorText = info.errorText
+        torrent.inactiveSeedTimeLimit = organization.inactiveLimits[info.infoHash]
+        torrent.limitAction = organization.limitActions[info.infoHash]
         torrent.infoHashV1 = info.infoHashV1
         torrent.infoHashV2 = info.infoHashV2
-        torrent.comment = info.comment
+        torrent.comment = organization.comments[info.infoHash] ?? info.comment
         torrent.createdBy = info.createdBy
         torrent.creationDate = info.creationDate > 0 ? Date(timeIntervalSince1970: TimeInterval(info.creationDate)) : nil
         torrent.pieceCount = Int(info.numPieces)
@@ -176,104 +318,61 @@ final class LibTorrentEngine: TorrentEngine {
         torrent.wasted = info.wasted
         torrent.connectionsCurrent = Int(info.connectionsCurrent)
         torrent.connectionsLimit = Int(info.connectionsLimit)
-        torrent.downloadLimit = info.downloadLimit
-        torrent.uploadLimit = info.uploadLimit
         if info.addedTime > 0 { torrent.addedOn = Date(timeIntervalSince1970: TimeInterval(info.addedTime)) }
         torrent.completedOn = info.completedTime > 0 ? Date(timeIntervalSince1970: TimeInterval(info.completedTime)) : nil
+        // Counted back from now, so it would wobble by a second at every poll.
+        if let idle = torrent.idleSeconds {
+            let when = Date(timeIntervalSinceNow: -TimeInterval(idle))
+            if abs(when.timeIntervalSince(torrent.lastActivity ?? .distantPast)) > 2 { torrent.lastActivity = when }
+        } else if torrent.lastActivity == nil {
+            torrent.lastActivity = torrent.completedOn ?? torrent.addedOn
+        }
         torrent.category = organization.categories[info.infoHash] ?? ""
         torrent.tags = organization.tags[info.infoHash] ?? []
         torrent.seedingTime = Int(info.seedingTime)
         torrent.ratioLimit = organization.ratioLimits[info.infoHash]
         torrent.seedTimeLimit = organization.seedTimeLimits[info.infoHash]
         torrent.firstLastPiece = organization.firstLastPiece.contains(info.infoHash)
-        torrent.files = makeFiles(info.files, hash: info.infoHash)
-        torrent.trackers = info.trackers.map {
-            TrackerInfo(tier: $0.tier == 0 ? "" : String($0.tier), url: $0.url,
-                        status: $0.working ? .working : .updating,
-                        peers: 0, seeds: 0, leeches: 0, downloaded: 0, message: "")
+        if let files = info.files { torrent.files = makeFiles(files, hash: info.infoHash) }
+        guard let trackers = info.trackers else { return }
+        torrent.downloadLimit = info.downloadLimit
+        torrent.uploadLimit = info.uploadLimit
+        torrent.trackers = peerSources(of: torrent) + trackers.map {
+            TrackerInfo(tier: String($0.tier), url: $0.url,
+                        status: Self.mapTrackerStatus($0.statusCode),
+                        seeds: $0.seeds < 0 ? nil : Int($0.seeds),
+                        leeches: $0.leeches < 0 ? nil : Int($0.leeches),
+                        downloaded: $0.timesDownloaded < 0 ? nil : Int($0.timesDownloaded),
+                        message: $0.message)
         }
     }
 
-    /// Builds the content tree from libtorrent's flat file list (paths are like
-    /// "Root/Sub/file.ext"). Leaves carry the real per-file stats; directories aggregate
-    /// their descendants. Both leaf and directory ids are stable across polls so the
-    /// outline's expansion state and selection survive each refresh.
+    /// The rows qBittorrent lists above the real trackers.
+    private func peerSources(of torrent: Torrent) -> [TrackerInfo] {
+        // A private torrent finds its peers through its trackers only.
+        [("DHT", TorrentSettings.enableDHT && torrent.usesDHT && !torrent.isPrivate),
+         ("PeX", pexEnabled && torrent.usesPeX && !torrent.isPrivate),
+         ("LSD", TorrentSettings.enableLSD && torrent.usesLSD && !torrent.isPrivate)].map { name, on in
+            TrackerInfo(tier: "", url: "** [\(name)] **", status: on ? .working : .disabled,
+                        seeds: nil, leeches: nil, downloaded: nil, message: "")
+        }
+    }
+
+    private static func mapTrackerStatus(_ code: Int32) -> TrackerInfo.Status {
+        switch code {
+        case 1: .working
+        case 2: .updating
+        case 3: .notWorking
+        default: .notContacted
+        }
+    }
+
     private func makeFiles(_ files: [LTFileInfo], hash: String) -> [TorrentFile] {
-        if fileIDs[hash]?.count != files.count {
-            fileIDs[hash] = files.map { _ in UUID() }
-            dirIDs[hash] = [:]
-        }
-        let ids = fileIDs[hash] ?? []
-
-        final class Node {
-            let name: String
-            let path: String
-            var index: Int?
-            var info: LTFileInfo?
-            var children: [String: Node] = [:]
-            var order: [String] = []
-            init(name: String, path: String) { self.name = name; self.path = path }
-        }
-
-        let root = Node(name: "", path: "")
-        for (index, file) in files.enumerated() {
-            let components = (file.path as String).split(separator: "/").map(String.init)
-            guard !components.isEmpty else { continue }
-            var node = root
-            var pathSoFar = ""
-            for (depth, component) in components.enumerated() {
-                pathSoFar = pathSoFar.isEmpty ? component : pathSoFar + "/" + component
-                if let existing = node.children[component] {
-                    node = existing
-                } else {
-                    let child = Node(name: component, path: pathSoFar)
-                    node.children[component] = child
-                    node.order.append(component)
-                    node = child
-                }
-                if depth == components.count - 1 { node.index = index; node.info = file }
-            }
-        }
-
-        func convert(_ node: Node) -> TorrentFile {
-            if let index = node.index, let info = node.info {  // leaf
-                let id = index < ids.count ? ids[index] : UUID()
-                fileGroup[id] = (hash, [index])
-                return TorrentFile(id: id, name: node.name, size: info.size, progress: info.progress,
-                                   priority: Self.mapPriority(info.priority), isDirectory: false,
-                                   children: nil, relativePath: node.path,
-                                   isSelected: info.priority != 0, availability: info.availability)
-            }
-            let kids = node.order.compactMap { node.children[$0] }.map(convert)
-            let id = dirID(hash: hash, path: node.path)
-            fileGroup[id] = (hash, kids.flatMap { fileGroup[$0.id]?.indices ?? [] })
-            let size = kids.reduce(Int64(0)) { $0 + $1.size }
-            let done = kids.reduce(0.0) { $0 + Double($1.size) * $1.progress }
-            let avail = size > 0 ? kids.reduce(0.0) { $0 + Double($1.size) * $1.availability } / Double(size) : 0
-            let uniform = kids.first.map { first in kids.allSatisfy { $0.priority == first.priority } } ?? false
-            return TorrentFile(id: id, name: node.name, size: size,
-                               progress: size > 0 ? done / Double(size) : 0,
-                               priority: uniform ? (kids.first?.priority ?? .normal) : .normal,
-                               isDirectory: true, children: kids, relativePath: node.path,
-                               isSelected: kids.allSatisfy { $0.isSelected }, availability: avail)
-        }
-
-        return root.order.compactMap { root.children[$0] }.map(convert)
-    }
-
-    private func dirID(hash: String, path: String) -> TorrentFile.ID {
-        if let existing = dirIDs[hash]?[path] { return existing }
-        let id = UUID()
-        dirIDs[hash, default: [:]][path] = id
-        return id
-    }
-
-    private static func findFile(in files: [TorrentFile], id: TorrentFile.ID) -> TorrentFile? {
-        for file in files {
-            if file.id == id { return file }
-            if let children = file.children, let found = findFile(in: children, id: id) { return found }
-        }
-        return nil
+        trees[hash, default: FileTree()].update(files.enumerated().filter { !$0.element.isPadding }.map { index, file in
+            FileTree.Entry(index: index, path: file.path, size: file.size, progress: file.progress,
+                           priority: Self.mapPriority(file.priority), availability: file.availability)
+        })
+        return trees[hash]?.roots ?? []
     }
 
     // MARK: - Actions
@@ -281,35 +380,71 @@ final class LibTorrentEngine: TorrentEngine {
     func addMagnet(_ uri: String) { addTorrent(uri, isFile: false, options: AddOptions()) }
 
     func addTorrent(_ source: String, isFile: Bool, options: AddOptions) {
-        let opts = LTAddOptions()
-        opts.savePath = options.savePath ?? TorrentSettings.downloadPath
-        // A category with its own save path wins when the user left the path on the default
-        // (Automatic mode); an explicit manual path is left untouched.
-        if !options.category.isEmpty, let categoryPath = organization.categoryPaths[options.category],
-           !categoryPath.isEmpty, opts.savePath == TorrentSettings.downloadPath {
-            opts.savePath = categoryPath
+        let info = bridge.parseSource(source, isFile: isFile)
+        guard info.valid else { return }
+        bridge.finishRemovals()   // the old files of the same torrent may still be on their way to the Trash
+        let hash = info.infoHash
+        let defaultPath = TorrentSettings.downloadPath
+
+        // A category's own folder is used in Automatic mode, and when the path was left alone.
+        var savePath = options.savePath ?? defaultPath
+        if options.isAutoManaged || (!options.category.isEmpty && savePath == defaultPath) {
+            savePath = folder(forCategory: options.category)
         }
-        opts.startStopped = options.startStopped
+        let incomplete = options.incompletePath ?? TorrentSettings.incompletePath ?? ""
+
+        let opts = LTAddOptions()
+        opts.savePath = savePath
+        if !incomplete.isEmpty, incomplete != savePath, !options.skipHashCheck,
+           !contentExists(info.files.filter { !$0.isPadding }.map(\.path), in: savePath) {
+            opts.savePath = incomplete
+            organization.finishPaths[hash] = savePath
+        }
+        opts.startStopped = options.startStopped || (options.stopCondition == .metadataReceived && info.hasMetadata)
+        opts.stopCondition = Int32(options.stopCondition.rawValue)
         opts.sequential = options.sequential
         opts.skipHashCheck = options.skipHashCheck
         opts.preallocate = options.preallocate
         opts.contentLayout = Int32(options.contentLayout.rawValue)
-        if !options.filePriorities.isEmpty {
-            opts.filePriorities = options.filePriorities.map { NSNumber(value: $0) }
-        }
+        opts.maxConnections = Int32(clamping: TorrentSettings.maxConnectionsPerTorrent)
+        opts.maxUploads = Int32(clamping: TorrentSettings.maxUploadsPerTorrent)
+        opts.downloadLimit = Int32(clamping: options.downloadLimit)
+        opts.uploadLimit = Int32(clamping: options.uploadLimit)
+        opts.extraTrackers = info.isPrivate ? [] : TorrentSettings.extraTrackers.filter { !info.trackers.contains($0) }
 
-        // Pre-seed category/tags keyed by info hash so they appear as soon as the torrent does.
-        if !options.category.isEmpty || !options.tags.isEmpty {
-            let info = bridge.parseSource(source, isFile: isFile)
-            if info.valid {
-                if !options.category.isEmpty { organization.categories[info.infoHash] = options.category }
-                if !options.tags.isEmpty { organization.tags[info.infoHash] = options.tags }
-                saveOrganization()
-            }
+        // Files whose names are on the excluded list aren't downloaded, unless chosen by hand.
+        var priorities = options.filePriorities
+        let excluded = FileNamePatterns(TorrentSettings.excludedFileNames)
+        if priorities.isEmpty, !excluded.isEmpty, !info.files.isEmpty {
+            priorities = info.files.map { excluded.matches($0.path) ? 0 : 4 }
         }
+        if !priorities.isEmpty { opts.filePriorities = priorities.map { NSNumber(value: $0) } }
+
+        // Kept by info hash, so they are there as soon as the torrent is.
+        if !options.category.isEmpty {
+            organization.categories[hash] = options.category
+            organization.knownCategories.insert(options.category)
+        }
+        if !options.tags.isEmpty {
+            organization.tags[hash] = options.tags
+            organization.knownTags.formUnion(options.tags)
+        }
+        if !options.name.isEmpty { organization.names[hash] = options.name }
+        if options.firstLastPiece { organization.firstLastPiece.insert(hash) }
+        if options.topOfQueue { pendingTopOfQueue.insert(hash) }
+        if options.isAutoManaged { organization.autoManaged.insert(hash) }
+        organization.ratioLimits[hash] = options.ratioLimit
+        organization.seedTimeLimits[hash] = options.seedTimeLimit
+        organization.inactiveLimits[hash] = options.inactiveSeedTimeLimit
+        saveOrganization()
 
         if isFile { bridge.addTorrentFile(source, options: opts) }
         else { bridge.addMagnet(source, options: opts) }
+    }
+
+    /// Data that is already in its final place is used there, not downloaded again elsewhere.
+    private func contentExists(_ paths: [String], in folder: String) -> Bool {
+        paths.contains { FileManager.default.fileExists(atPath: (folder as NSString).appendingPathComponent($0)) }
     }
 
     func pause(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.pause(hash) } }
@@ -318,49 +453,49 @@ final class LibTorrentEngine: TorrentEngine {
     func forceRecheck(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.forceRecheck(hash) } }
     func forceReannounce(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.forceReannounce(hash) } }
 
-    func remove(_ id: Torrent.ID, deleteFiles: Bool) {
+    func remove(_ id: Torrent.ID, files: RemovedFiles) {
         guard let hash = hash(for: id) else { return }
-        bridge.remove(hash, deleteFiles: deleteFiles)
-        organization.categories[hash] = nil
-        organization.tags[hash] = nil
-        organization.names[hash] = nil
-        organization.ratioLimits[hash] = nil
-        organization.seedTimeLimits[hash] = nil
-        organization.firstLastPiece.remove(hash)
+        let way: LTRemovedFiles = switch files { case .keep: .keep; case .trash: .trash; case .erase: .erase }
+        bridge.remove(hash, files: way)
+        // Gone at once, so that adding it again right away isn't taken for a duplicate.
+        byHash[hash] = nil
+        trees[hash] = nil
+        order.removeAll { $0 == hash }
+        torrents.removeAll { $0.id == id }
+        removedAtPoll[hash] = pollSequence
+        organization.forget(hash)
+        firstLastApplied.remove(hash)
+        pendingTopOfQueue.remove(hash)
         saveOrganization()
     }
 
-    func setLocation(_ id: Torrent.ID, path: String) { if let hash = hash(for: id) { bridge.setLocation(hash, path: path) } }
+    func setLocation(_ id: Torrent.ID, path: String) {
+        guard let hash = hash(for: id) else { return }
+        organization.autoManaged.remove(hash)   // a folder chosen by hand stays
+        move(hash, to: path)
+        changed()
+    }
     func setSequential(_ id: Torrent.ID, enabled: Bool) { if let hash = hash(for: id) { bridge.setSequential(hash, enabled: enabled) } }
     func setDownloadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { if let hash = hash(for: id) { bridge.setDownloadLimit(hash, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
     func setUploadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { if let hash = hash(for: id) { bridge.setUploadLimit(hash, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
 
     func toggleFileSelection(torrentID: Torrent.ID, fileID: TorrentFile.ID) {
-        guard let group = fileGroup[fileID], let torrent = byHash[group.hash],
-              let node = Self.findFile(in: torrent.files, id: fileID) else { return }
-        let priority: Int32 = node.isSelected ? 0 : 4   // a folder toggles all its files at once
-        for index in group.indices {
-            bridge.setFilePriority(group.hash, fileIndex: Int32(index), priority: priority)
-        }
+        guard let node = hash(for: torrentID).flatMap({ trees[$0] })?.file(fileID) else { return }
+        // A folder toggles all its files at once.
+        setFilePriority(torrentID: torrentID, fileID: fileID, priority: node.isSelected ? .skip : .normal)
     }
 
     func setAllFiles(torrentID: Torrent.ID, selected: Bool) {
-        guard let hash = hash(for: torrentID) else { return }
-        let count = fileIDs[hash]?.count ?? 0
-        for index in 0..<count {
-            bridge.setFilePriority(hash, fileIndex: Int32(index), priority: selected ? 4 : 0)
-        }
+        guard let tree = hash(for: torrentID).flatMap({ trees[$0] }) else { return }
+        tree.roots.forEach { setFilePriority(torrentID: torrentID, fileID: $0.id, priority: selected ? .normal : .skip) }
     }
 
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {
-        guard let group = fileGroup[fileID] else { return }   // a folder applies to all its files
-        let raw = Int32(Self.priorityValue(priority))
-        for index in group.indices {
-            bridge.setFilePriority(group.hash, fileIndex: Int32(index), priority: raw)
-        }
+        guard let tree = hash(for: torrentID).flatMap({ trees[$0] }) else { return }
+        setFilePriorities(torrentID, indices: tree.indices(of: fileID), priority: priority)
     }
 
-    private static func priorityValue(_ priority: FilePriority) -> Int {
+    static func priorityValue(_ priority: FilePriority) -> Int {
         switch priority {
         case .skip: 0
         case .normal: 4
@@ -370,12 +505,21 @@ final class LibTorrentEngine: TorrentEngine {
     }
 
     func renameFile(torrentID: Torrent.ID, fileID: TorrentFile.ID, newName: String) {
-        guard let group = fileGroup[fileID], let index = group.indices.first,
-              let file = Self.findFile(in: byHash[group.hash]?.files ?? [], id: fileID),
-              !file.isDirectory else { return }
+        guard let hash = hash(for: torrentID), let tree = trees[hash],
+              let file = tree.file(fileID), let index = tree.indices(of: fileID).first,
+              !newName.isEmpty, !newName.split(separator: "/").contains("..") else { return }
+        if file.isDirectory {
+            // A folder only exists in the paths of the files in it.
+            let old = file.relativePath, parent = (old as NSString).deletingLastPathComponent
+            let new = parent.isEmpty ? newName : parent + "/" + newName
+            for (index, item) in bridge.files(for: hash).enumerated() where item.path.hasPrefix(old + "/") {
+                bridge.renameFile(hash, fileIndex: Int32(index), toPath: new + item.path.dropFirst(old.count))
+            }
+            return
+        }
         let parent = (file.relativePath as NSString).deletingLastPathComponent
         let newPath = parent.isEmpty ? newName : parent + "/" + newName
-        bridge.renameFile(group.hash, fileIndex: Int32(index), toPath: newPath)
+        bridge.renameFile(hash, fileIndex: Int32(index), toPath: newPath)
     }
 
     func setDetailFocus(_ id: Torrent.ID?) { detailFocus = id }
@@ -394,18 +538,14 @@ final class LibTorrentEngine: TorrentEngine {
         guard let hash = hash(for: id) else { return }
         organization.ratioLimits[hash] = ratio
         byHash[hash]?.ratioLimit = ratio
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     func setSeedTimeLimit(_ id: Torrent.ID, minutes: Int?) {
         guard let hash = hash(for: id) else { return }
         organization.seedTimeLimits[hash] = minutes
         byHash[hash]?.seedTimeLimit = minutes
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     func setFirstLastPiece(_ id: Torrent.ID, enabled: Bool) {
@@ -413,22 +553,18 @@ final class LibTorrentEngine: TorrentEngine {
         if enabled { organization.firstLastPiece.insert(hash) } else { organization.firstLastPiece.remove(hash) }
         byHash[hash]?.firstLastPiece = enabled
         bridge.setFirstLastPiecePriority(hash, enabled: enabled)
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     @discardableResult
-    func exportTorrent(_ id: Torrent.ID, to path: String) -> Bool {
-        guard let hash = hash(for: id) else { return false }
-        return bridge.exportTorrent(hash, toPath: path)
+    func exportTorrent(_ id: Torrent.ID, to path: String, completion: @escaping (Bool) -> Void) {
+        completion(hash(for: id).map { bridge.exportTorrent($0, toPath: path) } ?? false)
     }
 
     func setCategoryPath(_ name: String, path: String) {
         organization.categoryPaths[name] = path.isEmpty ? nil : path
-        saveOrganization()
-        publish()
-        onChange?()
+        if TorrentSettings.relocateOnPathChange { organization.autoManaged.forEach(relocate) }
+        changed()
     }
 
     func categoryPath(_ name: String) -> String? { organization.categoryPaths[name] }
@@ -438,8 +574,9 @@ final class LibTorrentEngine: TorrentEngine {
     private func enforceSeedingLimits() {
         let globalRatio = TorrentSettings.maxRatioEnabled ? TorrentSettings.maxRatio : nil
         let globalMinutes = TorrentSettings.maxSeedingMinutesEnabled ? TorrentSettings.maxSeedingMinutes : nil
-        guard globalRatio != nil || globalMinutes != nil
-                || !organization.ratioLimits.isEmpty || !organization.seedTimeLimits.isEmpty else { return }
+        let globalIdle = TorrentSettings.maxInactiveMinutesEnabled ? TorrentSettings.maxInactiveMinutes : nil
+        guard globalRatio != nil || globalMinutes != nil || globalIdle != nil || !organization.ratioLimits.isEmpty
+                || !organization.seedTimeLimits.isEmpty || !organization.inactiveLimits.isEmpty else { return }
 
         for (hash, torrent) in byHash where torrent.state.isSeeding {
             let ratioLimit: Double? = {
@@ -452,7 +589,20 @@ final class LibTorrentEngine: TorrentEngine {
             }()
             let hitRatio = ratioLimit.map { torrent.ratio >= $0 } ?? false
             let hitTime = minutesLimit.map { torrent.seedingTime >= $0 * 60 } ?? false
-            if hitRatio || hitTime { bridge.pause(hash) }
+            let idleLimit: Int? = {
+                if let own = torrent.inactiveSeedTimeLimit { return own < 0 ? nil : own }
+                return globalIdle
+            }()
+            // Without a transfer since launch, it has been idle for as long as it has seeded.
+            let idle = min(torrent.idleSeconds ?? .max, torrent.seedingTime)
+            let hitIdle = idleLimit.map { idle >= $0 * 60 } ?? false
+            guard hitRatio || hitTime || hitIdle else { continue }
+            switch torrent.limitAction ?? TorrentSettings.shareLimitAction {
+            case .stop: bridge.pause(hash)
+            case .remove: remove(torrent.id, files: .keep)
+            case .removeWithFiles: remove(torrent.id, files: .erase)
+            case .superSeed: if !torrent.superSeeding { bridge.setSuperSeeding(hash, enabled: true) }
+            }
         }
     }
 
@@ -460,9 +610,7 @@ final class LibTorrentEngine: TorrentEngine {
         guard let hash = hash(for: id) else { return }
         organization.names[hash] = name.isEmpty ? nil : name
         byHash[hash]?.name = name
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     func setCategory(_ id: Torrent.ID, category rawCategory: String) {
@@ -473,18 +621,15 @@ final class LibTorrentEngine: TorrentEngine {
         organization.categories[hash] = category.isEmpty ? nil : category
         if !category.isEmpty { organization.knownCategories.insert(category) }
         byHash[hash]?.category = category
-        saveOrganization()
-        publish()
-        onChange?()
+        if TorrentSettings.relocateOnCategoryChange { relocate(hash) }
+        changed()
     }
 
     func createCategory(_ name: String) {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         organization.knownCategories.insert(trimmed)
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     func deleteCategory(_ name: String) {
@@ -494,9 +639,7 @@ final class LibTorrentEngine: TorrentEngine {
             organization.categories[hash] = nil
             byHash[hash]?.category = ""       // torrents fall back to Uncategorized
         }
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     /// Categories shown in the UI: those assigned to torrents plus any empty ones created.
@@ -508,10 +651,9 @@ final class LibTorrentEngine: TorrentEngine {
     func setTags(_ id: Torrent.ID, tags: [String]) {
         guard let hash = hash(for: id) else { return }
         organization.tags[hash] = tags.isEmpty ? nil : tags
+        organization.knownTags.formUnion(tags)
         byHash[hash]?.tags = tags
-        saveOrganization()
-        publish()
-        onChange?()
+        changed()
     }
 
     func magnetLink(for id: Torrent.ID) -> String? {
@@ -532,7 +674,7 @@ final class LibTorrentEngine: TorrentEngine {
                              totalSize: info.totalSize,
                              comment: info.comment,
                              creationDate: info.creationDate > 0 ? Date(timeIntervalSince1970: TimeInterval(info.creationDate)) : nil,
-                             files: info.files.map { AddFile(path: $0.path, size: $0.size) })
+                             files: info.files.map { AddFile(path: $0.path, size: $0.size, isPadding: $0.isPadding) })
     }
 
     func mergeTrackers(_ id: Torrent.ID, trackers: [String]) {
@@ -540,11 +682,42 @@ final class LibTorrentEngine: TorrentEngine {
         bridge.addTrackers(hash, urls: trackers)
     }
 
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool) {
+        for (name, path) in categories {
+            organization.knownCategories.insert(name)
+            if !path.isEmpty, organization.categoryPaths[name] == nil { organization.categoryPaths[name] = path }
+        }
+        for entry in torrents where byHash[entry.id] == nil {
+            guard bridge.importQBittorrentResume(entry.resumeFile.path, metadata: entry.metadataFile?.path,
+                                                 stopped: entry.isStopped || !startRunning) else { continue }
+            let hash = entry.id
+            if !entry.category.isEmpty {
+                organization.categories[hash] = entry.category
+                organization.knownCategories.insert(entry.category)
+            }
+            if !entry.tags.isEmpty { organization.tags[hash] = entry.tags }
+            if !entry.customName.isEmpty { organization.names[hash] = entry.customName }
+            organization.ratioLimits[hash] = entry.ratioLimit
+            organization.seedTimeLimits[hash] = entry.seedTimeLimit
+            if entry.firstLastPiece { organization.firstLastPiece.insert(hash) }
+            if entry.progress < 1, !entry.finalPath.isEmpty, entry.finalPath != entry.currentPath {
+                organization.finishPaths[hash] = entry.finalPath
+            }
+        }
+        saveOrganization()
+        onChange?()
+    }
+
+    func removeTrackers(_ id: Torrent.ID, urls: [String]) {
+        guard let hash = hash(for: id) else { return }
+        bridge.removeTrackers(hash, urls: urls)
+    }
+
     func reloadSettings() { applyConfig() }
 
     // MARK: - Helpers
 
-    private func hash(for id: Torrent.ID) -> String? {
+    func hash(for id: Torrent.ID) -> String? {
         byHash.first(where: { $0.value.id == id })?.key
     }
 
@@ -563,6 +736,8 @@ final class LibTorrentEngine: TorrentEngine {
 
     private func applyConfig() {
         let config = LTSessionConfig()
+        config.settings = SessionSettings.all()
+        config.appendIncompleteSuffix = TorrentSettings.appendIncompleteSuffix
         config.listenPort = Int32(clamping: TorrentSettings.listenPort)
         config.portForwarding = TorrentSettings.portForwarding
 
@@ -589,12 +764,61 @@ final class LibTorrentEngine: TorrentEngine {
         config.maxActiveUploads = Int32(clamping: TorrentSettings.maxActiveUploads)
         config.maxActiveTotal = Int32(clamping: TorrentSettings.maxActiveTotal)
         bridge.applySettings(config)
+
+        let limits = [TorrentSettings.maxConnectionsPerTorrent, TorrentSettings.maxUploadsPerTorrent]
+        if limits != appliedTorrentLimits {
+            appliedTorrentLimits = limits
+            bridge.setMaxConnections(Int32(clamping: limits[0]), maxUploads: Int32(clamping: limits[1]))
+        }
+        if [TorrentSettings.ipFilterPath ?? ""] + TorrentSettings.bannedPeers != appliedIPFilter { reloadIPFilter { _ in } }
+
+        // Torrents that follow their category follow the default folder too.
+        let paths = [TorrentSettings.downloadPath, String(TorrentSettings.useSubcategories)]
+        if !appliedPaths.isEmpty, paths != appliedPaths, TorrentSettings.relocateOnPathChange {
+            organization.autoManaged.forEach(relocate)
+            changed()
+        }
+        appliedPaths = paths
+    }
+
+    func reloadIPFilter(completion: @escaping (Int?) -> Void) {
+        let path = TorrentSettings.ipFilterPath, banned = TorrentSettings.bannedPeers
+        appliedIPFilter = [path ?? ""] + banned
+        // A list can have half a million ranges.
+        filterQueue.async { [weak self, bridge] in
+            let count = bridge.applyIPFilter(path, banned: banned)
+            DispatchQueue.main.async {
+                if let path {
+                    let name = (path as NSString).lastPathComponent
+                    self?.onEvents?([EngineEvent(kind: .log, level: count < 0 ? .warning : .normal, hash: nil,
+                                                 message: count < 0 ? "The IP filter \u{201C}\(name)\u{201D} can\u{2019}t be read." : "IP filter applied: \(count) ranges.",
+                                                 date: .now)])
+                }
+                completion(count < 0 ? nil : count)
+            }
+        }
     }
 
     private func loadOrganization() {
         guard let data = try? Data(contentsOf: organizationURL),
               let decoded = try? JSONDecoder().decode(Organization.self, from: data) else { return }
         organization = decoded
+    }
+
+    private func saveTotals() {
+        let totals = UserTotals(download: pastTotals.download + sessionTotals.download, upload: pastTotals.upload + sessionTotals.upload)
+        try? JSONEncoder().encode(totals).write(to: totalsURL, options: .atomic)
+    }
+
+    /// Saves an edit and shows it at once, instead of at the next poll.
+    func changed() {
+        saveOrganization()
+        publish()
+        onChange?()
+    }
+
+    func updateTorrent(_ hash: String, _ body: (inout Torrent) -> Void) {
+        if var torrent = byHash[hash] { body(&torrent); byHash[hash] = torrent }
     }
 
     private func saveOrganization() {
@@ -615,11 +839,12 @@ final class LibTorrentEngine: TorrentEngine {
         case 8: return .downloadingMetadata
         case 9: return .queuedDownload
         case 10: return .queuedUpload
+        case 11: return .moving
         default: return .downloading
         }
     }
 
-    private static func mapPriority(_ priority: Int32) -> FilePriority {
+    static func mapPriority(_ priority: Int32) -> FilePriority {
         switch priority {
         case 0: return .skip
         case 7...: return .maximal

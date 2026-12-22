@@ -1,0 +1,99 @@
+// Shared by the files that make up LTEngineBridge. C++ only: never import it from Swift.
+#import "LTEngineBridge.h"
+
+#include <libtorrent/session.hpp>
+#include <libtorrent/session_params.hpp>
+#include <libtorrent/extensions/ut_metadata.hpp>
+#include <libtorrent/extensions/smart_ban.hpp>
+#include <libtorrent/settings_pack.hpp>
+#include <libtorrent/add_torrent_params.hpp>
+#include <libtorrent/magnet_uri.hpp>
+#include <libtorrent/torrent_handle.hpp>
+#include <libtorrent/torrent_status.hpp>
+#include <libtorrent/torrent_info.hpp>
+#include <libtorrent/file_storage.hpp>
+#include <libtorrent/announce_entry.hpp>
+#include <libtorrent/peer_info.hpp>
+#include <libtorrent/peer_class_type_filter.hpp>
+#include <libtorrent/ip_filter.hpp>
+#include <libtorrent/address.hpp>
+#include <libtorrent/alert.hpp>
+#include <libtorrent/alert_types.hpp>
+#include <libtorrent/session_status.hpp>
+#include <libtorrent/session_stats.hpp>
+#include <libtorrent/info_hash.hpp>
+#include <libtorrent/write_resume_data.hpp>
+#include <libtorrent/read_resume_data.hpp>
+#include <libtorrent/create_torrent.hpp>
+#include <libtorrent/bencode.hpp>
+#include <libtorrent/bdecode.hpp>
+#include <libtorrent/storage_defs.hpp>
+#include <libtorrent/span.hpp>
+#include <libtorrent/version.hpp>
+
+// Force the header-only Boost.Asio SSL error category into this TU; libtorrent (built
+// with TORRENT_USE_OPENSSL) references it but doesn't export it from its dylib.
+#include <boost/asio/ssl/error.hpp>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <exception>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <sstream>
+#include <set>
+#include <map>
+#include <unordered_map>
+#include <vector>
+
+/// Files that go to the Trash as soon as libtorrent has closed them.
+struct LTLeavingFiles {
+    lt::torrent_handle handle;
+    NSString *name;
+    NSString *folder;                   // the save path
+    NSArray<NSString *> *paths;         // absolute
+    std::chrono::steady_clock::time_point deadline;   // not later than this, closed or not
+    bool closed = false;
+};
+
+@interface LTEngineBridge () {
+    std::unique_ptr<lt::session> _session;
+    std::unordered_map<std::string, lt::torrent_handle> _handles;
+    std::unordered_map<std::string, int> _pendingLayout;   // magnet info-hash → layout, until metadata
+    std::string _defaultSavePath;
+    std::string _resumeDir;
+    std::set<std::string> _removed;      // removed this run — late resume data for them is dropped
+    std::vector<LTLeavingFiles> _leaving;   // guarded by _stateLock
+    std::atomic<int> _pendingSaves;      // save_resume_data requests not yet answered by an alert
+
+    // refresh runs on a background queue while every other method is called from the main
+    // thread. _stateLock guards the containers above; _alertLock serializes pop_alerts +
+    // processing, since each pop invalidates the alerts returned by the previous one.
+    std::mutex _stateLock;
+    std::mutex _alertLock;
+
+    // Metadata fetched for the Add dialog: these torrents are never shown or saved.
+    std::map<std::string, lt::add_torrent_params> _metadataFetches;   // info-hash → the magnet
+    std::map<std::string, std::string> _fetchedMetadata;              // info-hash → .torrent file
+    std::set<std::string> _restored;                                  // loaded at launch, so not "added" now
+    std::set<std::string> _renaming;   // "hash/file" on their way to their real name; only touched while handling alerts
+    std::set<std::string> _stopOnMetadata;                            // stop these once their file list is known
+
+    std::atomic<bool> _appendIncompleteSuffix;
+    NSMutableArray<LTEvent *> *_events;                               // since the last refresh
+    std::map<std::string, std::int64_t> _counters;                    // from the last session_stats_alert
+    std::string _sessionStatePath;
+}
+- (lt::torrent_handle)handleFor:(NSString *)infoHash;
+- (void)requestSave:(lt::torrent_handle const &)h flags:(lt::resume_data_flags_t)flags;
+- (void)note:(LTEventKind)kind level:(LTLogLevel)level hash:(nullable NSString *)hash message:(NSString *)message;
+- (void)applyOptions:(LTAddOptions *)options to:(lt::add_torrent_params &)params;
+- (void)cancelMetadataFetch:(NSString *)infoHash;
+@end
+
+extern std::string const kIncompleteSuffix;
+NSString *LTString(std::string const &s);
+NSString *LTHashString(lt::info_hash_t const &ih);
+void LTLogException(SEL sel);

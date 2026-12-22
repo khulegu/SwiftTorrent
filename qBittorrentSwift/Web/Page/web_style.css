@@ -1,0 +1,35 @@
+:root { --line: light-dark(#d9d9de, #3a3a3e); --back: light-dark(#fff, #1e1e20); --soft: light-dark(#f4f4f6, #2a2a2d); --dim: light-dark(#6c6c72, #9c9ca3); --accent: #1f7ae0; --red: #d6453d; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; font: 14px/1.4 -apple-system, system-ui, sans-serif; background: var(--back); }
+button, input, select, textarea { font: inherit; }
+button, select, input:not([type=checkbox]):not([type=file]), textarea { padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: var(--back); color: inherit; }
+button { cursor: pointer; }
+button.main { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+#login { max-width: 280px; margin: 18vh auto; display: grid; gap: 12px; }
+#login h1 { font-size: 22px; margin: 0; }
+label { display: grid; gap: 4px; color: var(--dim); }
+label > :is(input, textarea) { color: CanvasText; }
+label.check, footer label { display: flex; align-items: center; gap: 6px; }
+#login-error { color: var(--red); margin: 0; min-height: 1.4em; }
+#app { height: 100dvh; display: flex; flex-direction: column; }
+header, footer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; background: var(--soft); }
+header { border-bottom: 1px solid var(--line); }
+footer { border-top: 1px solid var(--line); gap: 18px; color: var(--dim); font-variant-numeric: tabular-nums; }
+#search { flex: 1; min-width: 120px; }
+#speeds { margin-left: auto; }
+.scroll { flex: 1; overflow: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 6px 10px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+th { position: sticky; top: 0; background: var(--back); border-bottom: 1px solid var(--line); font-weight: 500; color: var(--dim); }
+th[data-sort] { cursor: pointer; }
+td:nth-child(2) { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; }
+tbody tr:nth-child(even) { background: var(--soft); }
+progress { width: 90px; vertical-align: middle; accent-color: var(--accent); }
+#empty { text-align: center; color: var(--dim); padding: 60px; }
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(440px, 92vw); background: var(--back); color: inherit; }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog form { display: grid; gap: 12px; }
+dialog h2 { margin: 0; font-size: 17px; }
+.buttons { display: flex; justify-content: flex-end; gap: 8px; }
