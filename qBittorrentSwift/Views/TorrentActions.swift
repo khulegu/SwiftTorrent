@@ -89,7 +89,7 @@ struct TorrentActions: View {
         Menu("Category", systemImage: "folder") {
             choice("None", isOn: summary.category.isEmpty) { ids.forEach { model.setCategory($0, "") } }
             ForEach(model.categoryNames, id: \.self) { name in
-                choice(name, isOn: summary.category == name) { ids.forEach { model.setCategory($0, name) } }
+                Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
             }
             Divider()
             Button("New Category…") { model.ask(.newCategory(for: ids)) }

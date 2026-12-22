@@ -31,6 +31,7 @@ enum TorrentPrompt: Equatable {
     // Folders on a remote server, which can only be typed.
     case location(Set<Torrent.ID>)
     case categoryPath(String)
+    case categoryIcon(String)
     case remove(Set<Torrent.ID>)
 
     var asksForText: Bool {
@@ -1073,6 +1074,7 @@ final class AppModel {
         // to All so the list doesn't filter to an empty, unrecoverable state.
         sidebar.clear(.category(name))
         engine.deleteCategory(name)
+        CategoryIcons.shared.forget(name)
     }
     func setCategory(_ id: Torrent.ID, _ category: String) { engine.setCategory(id, category: category) }
     func reloadSettings() {

@@ -55,8 +55,8 @@ private struct SidebarList: View {
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
                 ForEach(model.categories, id: \.name) { category in
                     let depth = nestsCategories ? category.name.filter { $0 == "/" }.count : 0
-                    SidebarRow(symbol: "circle.fill", label: depth > 0 ? String(category.name.split(separator: "/").last ?? "") : category.name,
-                               dotColor: Self.categoryColor(category.name))
+                    SidebarRow(symbol: CategoryIcons.shared[category.name].symbol, label: depth > 0 ? String(category.name.split(separator: "/").last ?? "") : category.name,
+                               tint: CategoryIcon.color(of: category.name))
                         .padding(.leading, CGFloat(depth) * 14)
                         .badge(category.count)
                         .help(model.engine.categoryPath(category.name) ?? category.name)
@@ -159,14 +159,6 @@ private struct SidebarList: View {
     private func assign(_ items: [TorrentDrag], _ category: String) -> Bool {
         items.forEach { model.setCategory($0.id, category) }
         return true
-    }
-
-    /// A stable Finder-tag-style color per category name.
-    static func categoryColor(_ name: String) -> Color {
-        let palette: [Color] = [.red, .orange, .yellow, .green, .blue, .purple, .pink, .teal]
-        var hash = 5381
-        for byte in name.utf8 { hash = (hash &* 33) ^ Int(byte) }
-        return palette[abs(hash) % palette.count]
     }
 
     private func setCategoryPath(_ name: String) {

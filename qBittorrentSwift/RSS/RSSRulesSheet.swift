@@ -158,7 +158,7 @@ private struct RuleEditor: View {
                 }
                 Picker("Category", selection: $rule.category) {
                     Text("None").tag("")
-                    ForEach(categories.contains(rule.category) || rule.category.isEmpty ? categories : categories + [rule.category], id: \.self) { Text($0).tag($0) }
+                    ForEach(categories.contains(rule.category) || rule.category.isEmpty ? categories : categories + [rule.category], id: \.self) { CategoryLabel(name: $0).tag($0) }
                 }
                 .fixedSize()
                 Toggle("Take each episode only once", isOn: $rule.isSmart).help("Looks for S01E02, 1x02 or a date in the title.")

@@ -51,6 +51,7 @@ struct SidebarMenu: View {
             Button("New Category…", systemImage: "folder.badge.plus") { model.ask(.newCategory(for: [])) }
         case .category(let name):
             if nestsCategories { Button("New Subcategory…", systemImage: "folder.badge.plus") { model.ask(.newSubcategory(of: name)) } }
+            Button("Change Icon…", systemImage: "face.smiling") { model.ask(.categoryIcon(name)) }
             Button("Set Save Path…", systemImage: Symbols.moveToFolder) { setCategoryPath(name) }
             if model.categoryPath(name) != nil {
                 Button("Clear Save Path", systemImage: "folder.badge.minus") { model.setCategoryPath(name, path: "") }

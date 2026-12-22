@@ -1,21 +1,20 @@
 import SwiftUI
 
 /// A sidebar entry. By default the glyph is monochrome and takes the system accent color.
-/// Passing `dotColor` instead shows
-/// a colored dot — used for categories, the way Finder shows tag colors.
+/// A category has a color of its own, for its icon or for a dot like the tags in Finder.
 struct SidebarRow: View {
     let symbol: String
     let label: String
-    var dotColor: Color? = nil
+    var tint: Color? = nil
 
     var body: some View {
         Label {
             Text(label)
         } icon: {
-            if let dotColor {
-                Image(systemName: "circle.fill")
-                    .font(.caption2)
-                    .foregroundStyle(dotColor)
+            if let tint {
+                Image(systemName: symbol)
+                    .font(symbol == CategoryIcon.dot.symbol ? .caption2 : .body)
+                    .foregroundStyle(tint)
             } else {
                 Image(systemName: symbol)
             }
@@ -27,7 +26,8 @@ struct SidebarRow: View {
 #Preview {
     List {
         SidebarRow(symbol: "arrow.down.circle", label: "Downloading")
-        SidebarRow(symbol: "circle.fill", label: "Movies", dotColor: .blue)
+        SidebarRow(symbol: "film.fill", label: "Movies", tint: .blue)
+        SidebarRow(symbol: "circle.fill", label: "Others", tint: .orange)
     }
     .frame(width: 220, height: 140)
 }

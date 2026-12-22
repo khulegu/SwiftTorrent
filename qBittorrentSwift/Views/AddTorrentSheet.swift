@@ -161,7 +161,7 @@ struct AddTorrentSheet: View {
             if remote == nil { Toggle("Remember this folder", isOn: $rememberPath).disabled(!manualMode) }
             Picker("Category", selection: categorySelection) {
                 Text("None").tag("")
-                ForEach(model.categoryNames, id: \.self) { Text($0).tag($0) }
+                ForEach(model.categoryNames, id: \.self) { CategoryLabel(name: $0).tag($0) }
                 Divider()
                 Text("New Category…").tag(newCategoryTag)
             }

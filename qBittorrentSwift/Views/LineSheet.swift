@@ -59,13 +59,17 @@ struct NewCategorySheet: View {
     /// The category it goes in, "" for none.
     var parent = ""
     var isRemote = false
+    /// The full name of the new category, and its folder.
     let create: (_ name: String, _ folder: String) -> Void
     @State private var name = ""
     @State private var folder = ""
+    /// nil as long as it follows the name.
+    @State private var chosenIcon: CategoryIcon?
     @FocusState private var isTyping: Bool
 
     /// Not a constant in `body`, see `LineSheet`.
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var fullName: String { parent.isEmpty ? trimmed : parent + "/" + trimmed }
 
     var body: some View {
         DialogFrame(parent.isEmpty ? "New category" : "New category in \u{201C}\(parent)\u{201D}") {
@@ -74,13 +78,20 @@ struct NewCategorySheet: View {
                 FolderRow(title: "Save to", path: $folder, placeholder: isRemote ? "As on the server" : "As in Settings", isTyped: isRemote)
             }
             .formStyle(.columns)
+            // Blue, because the category's own colour would change with every letter.
+            CategoryIconPicker(icon: Binding(get: { chosenIcon ?? .fitting(fullName) }, set: { chosenIcon = $0 }), color: .accentColor)
         } buttons: {
             CancelButton { dismiss() }
-            Button("Create") { dismiss(); create(trimmed, folder.trimmingCharacters(in: .whitespaces)) }
-                .keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
+            Button("Create", action: finish).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
         }
         .defaultFocus($isTyping, true)
         .onAppear { isTyping = true }
+    }
+
+    private func finish() {
+        dismiss()
+        create(fullName, folder.trimmingCharacters(in: .whitespaces))
+        if let chosenIcon { CategoryIcons.shared.choose(chosenIcon, for: fullName) }
     }
 }
 
@@ -113,7 +124,7 @@ struct TextPrompts: ViewModifier {
                 ids.forEach { model.setCategory($0, name) }
             }
         case .newSubcategory(let parent):
-            NewCategorySheet(parent: parent, isRemote: model.isRemote) { model.createCategory(parent + "/" + $0, folder: $1) }
+            NewCategorySheet(parent: parent, isRemote: model.isRemote) { model.createCategory($0, folder: $1) }
         case .addTag(let ids):
             LineSheet("Add a tag", torrents: torrents(ids), example: "For example 4K", button: "Add") { model.toggleTag($0, on: ids, enabled: true) }
         case .newTag:
@@ -139,6 +150,8 @@ struct TextPrompts: ViewModifier {
                       note: "The full path of a folder on \(model.remote?.server.displayName ?? "the server").", button: "Move") { path in ids.forEach { model.engine.setLocation($0, path: path) } }
         case .categoryPath(let name):
             LineSheet("Folder of \u{201C}\(name)\u{201D}", text: start, field: "Save to", note: "A folder on the server. Leave it empty for the usual one.", mayBeEmpty: true, button: "Save") { model.setCategoryPath(name, path: $0) }
+        case .categoryIcon(let name):
+            CategoryIconSheet(name: name)
         case .editTrackers, .renameFiles, .limits, .remove:
             EmptyView()
         }

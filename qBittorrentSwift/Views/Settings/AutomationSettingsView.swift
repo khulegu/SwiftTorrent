@@ -25,7 +25,7 @@ struct AutomationSettingsView: View {
                         FolderField(title: "Save to", path: $folder.savePath, placeholder: "As in Downloads")
                         Picker("Category", selection: $folder.category) {
                             Text("As in Downloads").tag("")
-                            ForEach(model.categoryNames, id: \.self) { Text($0).tag($0) }
+                            ForEach(model.categoryNames, id: \.self) { CategoryLabel(name: $0).tag($0) }
                         }
                         Button("Stop Watching", role: .destructive) { folders.removeAll { $0.path == folder.path } }
                     }
