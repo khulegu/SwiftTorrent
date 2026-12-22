@@ -5,7 +5,8 @@ What changed for the people who use the app, newest first.
 ## Unreleased
 
 - A calmer list: numbers stand on the right, zeros are left out, stopped and finished torrents are grey,
-  and there are no lines or stripes (stripes: Settings > Behavior). The columns start in a new order.
+  and there are no lines between the rows. Settings > Behavior can turn the stripes off. The columns start
+  in a new order.
 - Selected torrents have a soft blue fill, and keep their colours.
 - Groups, as in Finder: View > Use Groups, and Group By status, category, tracker or date added.
   Click the title of a group to close it.

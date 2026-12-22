@@ -4,7 +4,7 @@ struct BehaviorSettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.system
     @AppStorage("confirmOnDelete") private var confirmOnDelete = true
     @AppStorage("trashFilesAtFirst") private var trashFilesAtFirst = false
-    @AppStorage("alternatingRows") private var alternatingRows = false
+    @AppStorage("alternatingRows") private var alternatingRows = true
     @AppStorage("colorByState") private var colorByState = false
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
     @AppStorage(StatusIconStyle.animatesKey) private var animatesStatusIcons = true

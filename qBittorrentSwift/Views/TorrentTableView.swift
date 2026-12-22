@@ -4,7 +4,7 @@ struct TorrentTableView: View {
     @Environment(AppModel.self) private var model
 
     @AppStorage("colorByState") private var colorByState = false
-    @AppStorage("alternatingRows") private var alternatingRows = false
+    @AppStorage("alternatingRows") private var alternatingRows = true
 
     /// Which columns show, their order and width. Kept between launches.
     @AppStorage("torrentTableColumns") private var storedColumns = TableColumnCustomization<Torrent>()
