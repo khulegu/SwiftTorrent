@@ -27,6 +27,7 @@ struct BehaviorSettingsView: View {
                 .pickerStyle(.segmented)
                 .onChange(of: appearance) { appearance.apply() }
             }
+            DefaultAppSection()
             Section("Transfer List") {
                 Toggle("Confirm when removing torrents", isOn: $confirmOnDelete)
                 Toggle("Tick \u{201C}Also move the files to the Trash\u{201D} at first", isOn: $trashFilesAtFirst)

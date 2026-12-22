@@ -20,6 +20,7 @@ What changed for the people who use the app, newest first.
 - A double click on the line between two column titles fits the column to its content.
 - The details open when you click a torrent, and close when none is selected.
   Their button is gone from the toolbar; View > Show Details turns them off and on.
+- Make SwiftTorrent the default app for torrent files and magnet links: Settings > Behavior.
 - Torrent files and unfinished downloads (`.!qB`) have their own icons in Finder.
 - The file lists show a coloured icon for every kind of file: videos, music, pictures, subtitles,
   text, archives and disc images. The Add dialog has them too.
