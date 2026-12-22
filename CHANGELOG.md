@@ -11,7 +11,7 @@ What changed for the people who use the app, newest first.
   Click the title of a group to close it.
 - New status icons in two tones, also in the sidebar. The ones for metadata, checking and moving are animated.
   Settings > Behavior can stop that, or bring back the circles.
-- Every colour has one meaning: green downloads, blue seeds, orange is stuck, red is an error, purple is
+- Every colour has one meaning: green downloads, blue seeds or is finished, orange is stuck, red is an error, purple is
   a short job, grey rests. They are easier to read in the dark.
 - Choose a light or dark appearance, or the one of your Mac: Settings > Behavior.
 - Shorter context menus with icons: what you do often is on top, the rest is in Options and More.

@@ -72,8 +72,8 @@ enum StatusSign: CaseIterable {
 
     var moves: Bool { parts.contains { $0.motion != nil } }
 
-    /// Two tones: arrows have a light tray under them, and what rests is on a light disc. Only the error
-    /// is all full, because it must not be missed.
+    /// Two tones: arrows have a light tray under them, and what waits is on a light disc. Stopped, completed
+    /// and the error are all full.
     var parts: [Part] {
         switch self {
         case .down: [Self.tray, Part(path: Self.lines([(8, 1.8), (8, 10.2)], [(4.3, 6.9), (8, 10.6), (11.7, 6.9)]))]
@@ -82,8 +82,8 @@ enum StatusSign: CaseIterable {
         case .stalledUp: [Self.tray, Part(path: Self.lines([(8, 11), (8, 11.01)], [(8, 8), (8, 8.01)], [(4.3, 5.7), (8, 2), (11.7, 5.7)]))]
         case .waiting: [Self.disc, Part(path: Self.lines([(8, 4.4), (8, 8.2), (10.5, 9.7)]), style: .line(1.8))]
         case .stopped:
-            [Self.disc, Part(path: CGPath(roundedRect: CGRect(x: 5.3, y: 5.3, width: 5.4, height: 5.4), cornerWidth: 0.9, cornerHeight: 0.9, transform: nil), style: .fill)]
-        case .done: [Self.disc, Part(path: Self.lines([(4.9, 8.4), (7.1, 10.6), (11.2, 5.8)]), style: .line(1.8))]
+            [Part(path: CGPath(roundedRect: CGRect(x: 3.4, y: 3.4, width: 9.2, height: 9.2), cornerWidth: 1.8, cornerHeight: 1.8, transform: nil), style: .fill)]
+        case .done: [Part(path: Self.lines([(3, 8.7), (6.3, 12), (13, 4.6)]))]
         case .checking:
             [Part(path: Self.arc(from: -0.19, to: -2.49, head: [(3.3, 2), (3.3, 4.9), (6.2, 4.9)]), motion: .turn),
              Part(path: Self.arc(from: 2.95, to: 0.65, head: [(12.7, 14), (12.7, 11.1), (9.8, 11.1)]), tone: Self.light, motion: .turn)]

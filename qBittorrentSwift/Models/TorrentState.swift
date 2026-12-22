@@ -50,15 +50,15 @@ enum TorrentState: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Green downloads, blue seeds, orange is stuck, red needs you, purple is a short job. The rest is grey.
+    /// Green downloads, blue seeds or is done, orange is stuck, red needs you, purple is a short job. The rest is grey.
     var tint: Color {
         switch self {
         case .downloading: QB.downloading
-        case .uploading: QB.seeding
+        case .uploading, .pausedUpload, .completed: QB.seeding
         case .stalledDownloading: QB.stalled
         case .error: QB.error
         case .downloadingMetadata, .checking, .moving: QB.busy
-        case .stalledUploading, .queuedDownload, .queuedUpload, .pausedDownload, .pausedUpload, .completed: QB.resting
+        case .stalledUploading, .queuedDownload, .queuedUpload, .pausedDownload: QB.resting
         }
     }
 
