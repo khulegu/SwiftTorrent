@@ -325,7 +325,9 @@ final class RemoteEngine: TorrentEngine {
         t.superSeeding = raw["super_seeding"] as? Bool ?? false
         t.isForced = raw["force_start"] as? Bool ?? false
         t.isAutoManaged = raw["auto_tmm"] as? Bool ?? false
-        t.isPrivate = value("private", "is_private") as? Bool ?? false
+        let isPrivate = value("private", "is_private") as? Bool
+        t.isPrivate = isPrivate ?? false
+        t.knowsPrivacy = isPrivate != nil
         t.infoHashV1 = text(value("infohash_v1"))
         t.infoHashV2 = text(value("infohash_v2"))
         if t.infoHashV1.isEmpty, t.infoHashV2.isEmpty { t.infoHashV1 = hash }   // before 4.4 there was only one

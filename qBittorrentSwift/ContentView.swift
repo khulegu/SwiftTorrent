@@ -62,9 +62,16 @@ private struct MainPane: View {
 private struct TorrentListPane: View {
     @Environment(AppModel.self) private var model
     @State private var isDropTarget = false
+    @AppStorage(ListStyle.key) private var style = ListStyle.list
 
     var body: some View {
-        TorrentTableView()
+        // Not a Group: the split view would see a new pane, and forget the height of the details.
+        ZStack {
+            switch style {
+            case .list: TorrentTableView()
+            case .posters: PosterWall()
+            }
+        }
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .overlay { TorrentListPlaceholder() }
             .modifier(RemovalToast())

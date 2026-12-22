@@ -205,6 +205,9 @@ enum TorrentSettings {
 
     // Downloads
     static var showAddDialog: Bool { bool("showAddDialog", true) }
+    // 0 starts or stops, 1 shows it in Finder, 2 does nothing.
+    static var dblDownloading: Int { int("dblDownloading", 0) }
+    static var dblCompleted: Int { int("dblCompleted", 1) }
     static var addStopped: Bool { bool("addStopped", false) }
     static var preallocate: Bool { bool("preallocate", false) }
     static var defaultContentLayout: Int { int("defaultContentLayout", 0) }   // 0 Original, 1 Subfolder, 2 NoSubfolder

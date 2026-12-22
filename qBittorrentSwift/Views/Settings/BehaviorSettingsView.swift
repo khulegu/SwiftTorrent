@@ -35,6 +35,7 @@ struct BehaviorSettingsView: View {
                 Toggle("Use alternating row colors", isOn: $alternatingRows)
                 Toggle("Color the status by torrent state", isOn: $colorByState)
             }
+            PosterSettingsSection()
             Section("Action on double-click") {
                 Picker("Downloading torrents:", selection: $dblDownloading) {
                     Text("Start / stop torrent").tag(0)

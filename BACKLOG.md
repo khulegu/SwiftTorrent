@@ -16,6 +16,11 @@ The first public release has its own list, in [CLAUDE.md](CLAUDE.md).
   sheet explains how to switch qBittorrent to files.
 - "When Downloads Finish" goes back to Do Nothing at every launch, on purpose.
 
+## Posters
+
+- Films were never tried with a real TMDB key, only with a wrong one.
+- No covers for music. MusicBrainz has them without a key; see `covers.md` in the design folder.
+
 ## Preferences
 
 - **Peer Exchange (PeX)** takes effect at the next launch: it is a session plugin in

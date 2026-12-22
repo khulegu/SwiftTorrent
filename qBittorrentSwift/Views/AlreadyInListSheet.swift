@@ -11,6 +11,7 @@ struct AlreadyInList: Identifiable {
         let size: Int64
         let ratio: Double
         let isPrivate: Bool
+        let poster: Poster?
         /// What the new source has and the torrent doesn't.
         var newTrackers: [String]
     }
@@ -21,7 +22,7 @@ struct AlreadyInList: Identifiable {
     var newTrackerCount: Int { items.reduce(0) { $0 + $1.newTrackers.count } }
 
     /// - Parameter trackers: those of the new source.
-    mutating func add(_ torrent: Torrent, trackers: [String]) {
+    @MainActor mutating func add(_ torrent: Torrent, trackers: [String]) {
         var known = Set(torrent.trackers.map(\.url))
         let index = items.firstIndex { $0.id == torrent.id }
         if let index { known.formUnion(items[index].newTrackers) }
@@ -31,7 +32,8 @@ struct AlreadyInList: Identifiable {
             items[index].newTrackers += new
         } else {
             items.append(Item(id: torrent.id, name: torrent.name, state: torrent.state, progress: torrent.progress,
-                              size: torrent.size, ratio: torrent.ratio, isPrivate: torrent.isPrivate, newTrackers: new))
+                              size: torrent.size, ratio: torrent.ratio, isPrivate: torrent.isPrivate,
+                              poster: PosterStore.shared.poster(for: torrent), newTrackers: new))
         }
     }
 }
@@ -77,8 +79,9 @@ struct AlreadyInListSheet: View {
     }
 
     private var icon: some View {
-        Image(nsImage: NSImage(named: "TorrentFile") ?? NSWorkspace.shared.icon(for: .torrent))
-            .resizable().frame(width: 84, height: 84)
+        Group {
+            if !isMany, let poster = found.items.first?.poster { PosterImage(poster: poster, width: 84) } else { TorrentIcon().frame(width: 84, height: 84) }
+        }
             .overlay(alignment: .bottomTrailing) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 24)).foregroundStyle(.white, .green)
                     .background(Circle().fill(.background).padding(-2))
@@ -110,7 +113,7 @@ struct AlreadyInListSheet: View {
 }
 
 #if DEBUG
-private func sample(_ sources: [(index: Int, trackers: [String])], isPrivate: Bool = false) -> some View {
+@MainActor private func sample(_ sources: [(index: Int, trackers: [String])], isPrivate: Bool = false) -> some View {
     let torrents = MockData.make().torrents
     var found = AlreadyInList()
     for source in sources {

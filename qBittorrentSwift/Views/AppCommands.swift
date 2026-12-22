@@ -6,6 +6,7 @@ struct AppCommands: Commands {
     @Bindable var model: AppModel
     let servers: Servers
     @Environment(\.openWindow) private var openWindow
+    @AppStorage(ListStyle.key) private var style = ListStyle.list
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
@@ -43,6 +44,12 @@ struct AppCommands: Commands {
         ToolbarCommands()
 
         CommandGroup(before: .sidebar) {
+            Picker("View", selection: $style) {
+                ForEach(ListStyle.allCases) { Label("as \($0.label)", systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+            Divider()
             Toggle("Show Details", isOn: $model.showsDetailPanel)
                 .keyboardShortcut("i", modifiers: [.command, .option])
             Picker("Details", selection: $model.selectedDetailTab) {

@@ -32,6 +32,7 @@ enum TorrentPrompt: Equatable {
     case location(Set<Torrent.ID>)
     case categoryPath(String)
     case categoryIcon(String)
+    case poster(Torrent.ID)
     case remove(Set<Torrent.ID>)
 
     var asksForText: Bool {
@@ -60,6 +61,7 @@ struct SelectionSummary: Equatable {
     var usesPeX = true
     var usesLSD = true
     var isPrivate = false
+    var mayHavePoster = false
     var isComplete = false
     var canStart = false
     var canStop = false
@@ -271,6 +273,7 @@ final class AppModel {
 
     private func engineChanged() {
         showTorrents()
+        PosterStore.shared.update(torrents)
         stats = engine.stats
         if let remote { remoteChanged(remote) } else { recorder.add(download: stats.downloadSpeed, upload: stats.uploadSpeed) }
         if selectedDetailTab == .speed && (updates % speedPeriod.step == 0 || speedHistory.isEmpty) { speedHistory = samples() }
@@ -364,7 +367,7 @@ final class AppModel {
                                 isSequential: primary.sequential, isFirstLastPiece: primary.firstLastPiece,
                                 isSuperSeeding: primary.superSeeding, isAutoManaged: primary.isAutoManaged,
                                 usesDHT: primary.usesDHT, usesPeX: primary.usesPeX, usesLSD: primary.usesLSD,
-                                isPrivate: primary.isPrivate, isComplete: primary.progress >= 1,
+                                isPrivate: primary.isPrivate, mayHavePoster: PosterStore.shared.isOn && PosterStore.maySend(primary), isComplete: primary.progress >= 1,
                                 canStart: visible.contains { $0.state.isPaused },
                                 canStop: visible.contains { !$0.state.isPaused })
     }
@@ -678,6 +681,15 @@ final class AppModel {
 
     func start(_ ids: Set<Torrent.ID>) { ids.forEach(engine.resume) }
     func stop(_ ids: Set<Torrent.ID>) { ids.forEach(engine.pause) }
+    /// What Settings says a double click does.
+    func doubleClick(_ id: Torrent.ID) {
+        guard let torrent = torrent(id) else { return }
+        switch torrent.progress >= 1 ? TorrentSettings.dblCompleted : TorrentSettings.dblDownloading {
+        case 1: showInFinder(id)
+        case 2: break
+        default: if torrent.state.isPaused { start([id]) } else { stop([id]) }
+        }
+    }
     func startAll() { torrents.filter(\.state.isPaused).forEach { engine.resume($0.id) } }
     func stopAll() { torrents.filter { !$0.state.isPaused }.forEach { engine.pause($0.id) } }
 

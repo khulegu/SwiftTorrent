@@ -5,8 +5,6 @@ struct TorrentTableView: View {
 
     @AppStorage("colorByState") private var colorByState = true
     @AppStorage("alternatingRows") private var alternatingRows = true
-    @AppStorage("dblDownloading") private var dblDownloading = 0
-    @AppStorage("dblCompleted") private var dblCompleted = 1
 
     /// Which columns show, their order and width. Kept between launches.
     @AppStorage("torrentListColumns") private var storedColumns = TableColumnCustomization<Torrent>()
@@ -47,7 +45,7 @@ struct TorrentTableView: View {
                 }
                 .labelStyle(.titleAndIcon)
             } primaryAction: { ids in
-                if let id = model.summary(of: ids).primary { handleDoubleClick(id) }
+                if let id = model.summary(of: ids).primary { model.doubleClick(id) }
             }
             .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
             .onAppear { columnCustomization = storedColumns }
@@ -260,16 +258,6 @@ struct TorrentTableView: View {
         .tableStyle(.bordered(alternatesRowBackgrounds: alternatingRows))
         .font(.callout)
         .compactTable(growing: "Name")
-    }
-
-    private func handleDoubleClick(_ id: Torrent.ID) {
-        guard let torrent = model.torrent(id) else { return }
-        let completed = torrent.progress >= 1.0
-        switch completed ? dblCompleted : dblDownloading {
-        case 1: model.showInFinder(id)
-        case 2: break
-        default: if torrent.state.isPaused { model.start([id]) } else { model.stop([id]) }
-        }
     }
 }
 

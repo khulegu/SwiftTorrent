@@ -31,6 +31,7 @@ struct TorrentActions: View {
         tags
         queue
         if isOne { rename }
+        if isOne, summary.mayHavePoster { poster }
         move
         copy
         Divider()
@@ -60,6 +61,7 @@ struct TorrentActions: View {
         showInFinder.disabled(model.isRemote)
         move
         rename
+        poster.disabled(!isOne || !summary.mayHavePoster)
         copy
         export
         Divider()
@@ -83,6 +85,10 @@ struct TorrentActions: View {
     private var showInFinder: some View {
         Button("Show in Finder", systemImage: Symbols.finder) { single(model.showInFinder) }
             .keyboardShortcut(shortcut("r", [.command, .shift]))
+    }
+
+    private var poster: some View {
+        Button("Choose Poster…", systemImage: "photo") { single { model.ask(.poster($0)) } }
     }
 
     private var category: some View {

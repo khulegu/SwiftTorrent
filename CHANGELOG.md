@@ -22,6 +22,9 @@ What changed for the people who use the app, newest first.
 - The details open when you click a torrent, and close when none is selected.
   Their button is gone from the toolbar; View > Show Details turns them off and on.
 - Make SwiftTorrent the default app for torrent files and magnet links: Settings > Behavior.
+- Posters for films and TV shows, and covers for games: in the details, and in a view with only posters
+  (the switch in the toolbar). They are off at first: Settings > Behavior > Posters. Films need a free
+  key from TMDB. The titles of private torrents are never sent.
 - Categories have icons. The app chooses one that fits the name; right-click a category to change it.
 - Torrent files and unfinished downloads (`.!qB`) have their own icons in Finder.
 - The file lists show a coloured icon for every kind of file: videos, music, pictures, subtitles,

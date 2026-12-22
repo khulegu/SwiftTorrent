@@ -4,6 +4,7 @@ import SwiftUI
 /// a stable id and a real label.
 struct MainToolbar: CustomizableToolbarContent {
     let model: AppModel
+    @AppStorage(ListStyle.key) private var style = ListStyle.list
 
     private var selection: SelectionSummary { model.selectionSummary }
 
@@ -37,6 +38,14 @@ struct MainToolbar: CustomizableToolbarContent {
                 .disabled(selection.isEmpty || model.isRemote)
         }
         .defaultCustomization(.hidden)
+        ToolbarItem(id: "style") {
+            Picker("View", selection: $style) {
+                ForEach(ListStyle.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .help("Show the torrents as a list or as posters")
+            .disabled(model.sidebar.page != nil)
+        }
     }
 }
 

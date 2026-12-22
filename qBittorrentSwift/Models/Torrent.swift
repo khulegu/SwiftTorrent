@@ -74,6 +74,8 @@ struct Torrent: Identifiable {
     var fileCount = 0
     var hasMetadata = true
     var isPrivate = false
+    /// Servers before qBittorrent 5 don't say whether a torrent is private.
+    var knowsPrivacy = true
     var isForced = false           // running outside the queue
     var superSeeding = false
     var isAutoManaged = false      // its category decides where it is saved

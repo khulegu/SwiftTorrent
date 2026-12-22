@@ -4,20 +4,31 @@ struct GeneralTabView: View {
     let torrent: Torrent
 
     var body: some View {
+        let store = PosterStore.shared
+        let poster = store.poster(for: torrent)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PieceSection(map: torrent.pieceMap, progress: torrent.progress, availability: torrent.availability)
-                if !torrent.errorText.isEmpty {
-                    Label(torrent.errorText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(QB.error).textSelection(.enabled)
-                }
-                HStack(alignment: .top, spacing: 48) {
-                    infoGroup("Transfer", rows: transferRows)
-                    infoGroup("Information", rows: informationRows)
-                    Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 16) {
+                if store.isOn { PosterImage(poster: poster, width: 106) }
+                VStack(alignment: .leading, spacing: 16) {
+                    if store.isOn { PosterTitle(torrent: torrent, poster: poster) }
+                    details
                 }
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var details: some View {
+        PieceSection(map: torrent.pieceMap, progress: torrent.progress, availability: torrent.availability)
+        if !torrent.errorText.isEmpty {
+            Label(torrent.errorText, systemImage: "exclamationmark.triangle.fill").foregroundStyle(QB.error).textSelection(.enabled)
+        }
+        HStack(alignment: .top, spacing: 48) {
+            infoGroup("Transfer", rows: transferRows)
+            infoGroup("Information", rows: informationRows)
+            Spacer(minLength: 0)
         }
     }
 

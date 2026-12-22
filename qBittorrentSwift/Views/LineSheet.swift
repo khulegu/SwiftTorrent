@@ -152,6 +152,8 @@ struct TextPrompts: ViewModifier {
             LineSheet("Folder of \u{201C}\(name)\u{201D}", text: start, field: "Save to", note: "A folder on the server. Leave it empty for the usual one.", mayBeEmpty: true, button: "Save") { model.setCategoryPath(name, path: $0) }
         case .categoryIcon(let name):
             CategoryIconSheet(name: name)
+        case .poster(let id):
+            if let torrent = model.torrent(id) { ChoosePosterSheet(torrent: torrent) }
         case .editTrackers, .renameFiles, .limits, .remove:
             EmptyView()
         }

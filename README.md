@@ -85,6 +85,7 @@ qBittorrentSwift/
 │   └── ImportSheet.swift         # import from qBittorrent
 ├── Windows/                      # Create Torrent, Execution Log, Statistics
 ├── RSS/                          # feeds, rules, the reader
+├── Posters/                      # titles from names, TMDB, TVmaze and Steam, the poster view
 ├── Search/                       # search page; Python/ is what runs the plugins
 ├── Web/                          # web access, its page, and the built-in tracker
 ├── System/                       # Dock, notifications, sleep, automation, dynamic DNS
@@ -106,6 +107,14 @@ resume data is written under `~/Library/Application Support/qBittorrentSwift/`.
 A torrent removed in the window only leaves the list at first: it is stopped, and the engine
 removes it after 10 seconds, unless Undo is pressed. Its files go to the Trash once libtorrent has
 closed them. Requests from web access and share limits act at once, and delete files for good.
+
+## Posters
+
+Off until someone turns them on. `TitleGuess` reads a title and a year from a torrent's name;
+`PosterStore` asks one service about each title, once, and keeps the pictures in
+`~/Library/Application Support/qBittorrentSwift/Posters/`. Only the title and the year are sent, and
+never those of a private torrent, or of one whose server doesn't say if it is private. TMDB wants a
+key from every user; it is kept in the Keychain.
 
 ## License
 

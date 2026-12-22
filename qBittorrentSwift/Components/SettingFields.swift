@@ -30,6 +30,7 @@ struct KeychainField: View {
     @Environment(AppModel.self) private var model
     let title: String
     let item: String
+    var onSave: () -> Void = {}
     @State private var text = ""
     @State private var saved = ""
     @FocusState private var isFocused: Bool
@@ -47,6 +48,7 @@ struct KeychainField: View {
         guard text != saved else { return }
         Keychain.setPassword(text, for: item)
         saved = text
+        onSave()
         model.reloadSettings()
     }
 }
