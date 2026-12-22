@@ -76,9 +76,13 @@ final class MockTorrentEngine: TorrentEngine {
 
     func inspect(_ source: String, isFile: Bool) -> AddInspection? {
         guard isFile || source.lowercased().hasPrefix("magnet:") else { return nil }
+        let files = isFile ? ["Episode 1.mkv", "Episode 1.srt", "Cover.jpg", "Info.nfo", "Extras.zip"].enumerated().map {
+            AddFile(path: "Sample/\($1)", size: Int64(900_000_000 / ($0 * 400 + 1)))
+        } : []
         return AddInspection(infoHash: "0123456789abcdef0123456789abcdef01234567",
                              name: isFile ? ((source as NSString).lastPathComponent as NSString).deletingPathExtension : "Sample torrent",
-                             trackers: [], existingID: nil)
+                             trackers: [], existingID: nil, hasMetadata: isFile,
+                             totalSize: files.reduce(0) { $0 + $1.size }, files: files)
     }
 
     private func update(_ id: Torrent.ID, _ body: (inout Torrent) -> Void) {

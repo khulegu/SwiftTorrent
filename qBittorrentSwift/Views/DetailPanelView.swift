@@ -49,6 +49,6 @@ private struct DetailTabContent: View {
 
 #Preview {
     DetailPanelView()
-        .environment(AppModel())
+        .environment(AppModel.withSelection())
         .frame(width: 720, height: 320)
 }

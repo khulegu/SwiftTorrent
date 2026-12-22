@@ -36,9 +36,7 @@ struct ContentTabView: View {
                         .labelsHidden()
                         .toggleStyle(.checkbox)
 
-                        Image(systemName: file.symbol)
-                            .foregroundStyle(RowTint(color: file.iconTint))
-                            .frame(width: 16)
+                        FileIcon(name: file.name, isDirectory: file.isDirectory)
                         Text(file.name)
                             .lineLimit(1)
                     }
@@ -187,6 +185,6 @@ struct ContentTabView: View {
 
 #Preview {
     ContentTabView()
-        .environment(AppModel())
+        .environment(AppModel.withSelection())
         .frame(width: 640, height: 360)
 }

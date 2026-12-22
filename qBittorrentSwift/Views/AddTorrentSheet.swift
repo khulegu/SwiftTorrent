@@ -243,7 +243,7 @@ struct AddTorrentSheet: View {
                 List(files) { file in
                     Toggle(isOn: binding(for: file)) {
                         HStack(spacing: 6) {
-                            Image(systemName: "doc").foregroundStyle(.secondary)
+                            FileIcon(name: file.name)
                             Text(file.name).lineLimit(1)
                             Spacer()
                             Text(Format.size(file.size)).foregroundStyle(.secondary).monospacedDigit()
@@ -416,8 +416,13 @@ struct AddTorrentSheet: View {
     }
 }
 
-#Preview {
+#Preview("Magnet link") {
     AddTorrentSheet(request: AddRequest(magnet: "magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"),
                     onAdd: { _, _, _ in }, onCancel: {})
+        .environment(AppModel())
+}
+
+#Preview("Torrent file") {
+    AddTorrentSheet(request: AddRequest(filePath: "/Sample.torrent"), onAdd: { _, _, _ in }, onCancel: {})
         .environment(AppModel())
 }

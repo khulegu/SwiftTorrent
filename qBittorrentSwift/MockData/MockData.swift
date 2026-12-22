@@ -13,7 +13,7 @@ enum MockData {
         return (torrents: torrents, speedHistory: speedHistory())
     }
 
-    // The torrent from the reference screenshot, selected by default.
+    // The torrent from the reference screenshot.
     private static func rickAndMorty() -> Torrent {
         Torrent(
             name: "Rick.and.Morty.S09E06.1080p.x265-ELiTE",
@@ -145,5 +145,14 @@ enum MockData {
             let upload = Int64(180_000 * (sin(phase / 1.7 + 1.2) + 1) / 2)
             return SpeedSample(secondsAgo: 59 - i, download: download, upload: upload)
         }
+    }
+}
+
+extension AppModel {
+    /// For previews of what shows the selected torrent.
+    static func withSelection() -> AppModel {
+        let model = AppModel()
+        model.selection = Set(model.torrents.prefix(1).map(\.id))
+        return model
     }
 }

@@ -8,6 +8,7 @@ What changed for the people who use the app, newest first.
 - Shorter context menus with icons: what you do often is on top, the rest is in Options and More.
   "Ask Siri" is gone from them.
 - The details open when you click a torrent, and close when none is selected.
+- The file list of the Add dialog shows an icon for each kind of file.
 - A right click selects the row under it, without a border around it.
 - SwiftTorrent looks for new versions and installs them.
 - The About window shows the licenses of what the app is built with.
