@@ -30,7 +30,7 @@ private struct SidebarList: View {
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
     private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != .tagAll }
-    private var showsTrackers: Bool { !model.trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
+    private var showsTrackers: Bool { !model.counts.trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
 
     var body: some View {
@@ -72,16 +72,16 @@ private struct SidebarList: View {
                 row("folder", "All", .categoryAll)
                 row("folder", "Uncategorized", .uncategorized)
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
-                ForEach(model.categories, id: \.name) { category in
-                    let depth = nestsCategories ? category.name.filter { $0 == "/" }.count : 0
-                    SidebarRow(symbol: CategoryIcons.shared[category.name].symbol, label: depth > 0 ? String(category.name.split(separator: "/").last ?? "") : category.name,
-                               tint: CategoryIcon.color(of: category.name))
+                ForEach(model.categoryNames, id: \.self) { category in
+                    let depth = nestsCategories ? category.filter { $0 == "/" }.count : 0
+                    SidebarRow(symbol: CategoryIcons.shared[category].symbol, label: depth > 0 ? String(category.split(separator: "/").last ?? "") : category,
+                               tint: CategoryIcon.color(of: category))
                         .padding(.leading, CGFloat(depth) * 14)
-                        .badge(category.count)
-                        .help(model.engine.categoryPath(category.name) ?? category.name)
-                        .tag(SidebarSelection.category(category.name))
-                        .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, category.name) }
-                        .contextMenu { SidebarMenu(model: model, selection: .category(category.name), nestsCategories: nestsCategories, setCategoryPath: setCategoryPath).labelStyle(.titleAndIcon) }
+                        .badge(model.counts[.category(category)])
+                        .help(model.engine.categoryPath(category) ?? category)
+                        .tag(SidebarSelection.category(category))
+                        .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, category) }
+                        .contextMenu { SidebarMenu(model: model, selection: .category(category), nestsCategories: nestsCategories, setCategoryPath: setCategoryPath).labelStyle(.titleAndIcon) }
                 }
             } header: {
                 AddingHeader(title: "Categories", help: "New Category…") { model.ask(.newCategory(for: [])) }
@@ -94,7 +94,7 @@ private struct SidebarList: View {
                     row("tag.slash", "Untagged", .untagged)
                     ForEach(model.tagNames, id: \.self) { tag in
                         SidebarRow(symbol: "tag", label: tag)
-                            .badge(model.torrents.count { $0.tags.contains(tag) })
+                            .badge(model.counts[.tag(tag)])
                             .tag(SidebarSelection.tag(tag))
                             .dropDestination(for: TorrentDrag.self) { items, _ in
                                 model.toggleTag(tag, on: Set(items.map(\.id)), enabled: true)
@@ -112,9 +112,9 @@ private struct SidebarList: View {
                     row("antenna.radiowaves.left.and.right", "All", .trackerAll)
                     row("antenna.radiowaves.left.and.right.slash", "Without Trackers", .trackerless)
                     row("exclamationmark.triangle", "Tracker Errors", .trackerError)
-                    ForEach(model.trackerHosts, id: \.self) { host in
+                    ForEach(model.counts.trackerHosts, id: \.self) { host in
                         SidebarRow(symbol: "antenna.radiowaves.left.and.right", label: host)
-                            .badge(model.torrents.count { model.matches($0, .tracker(host)) })
+                            .badge(model.counts[.tracker(host)])
                             .tag(SidebarSelection.tracker(host))
                             .contextMenu { SidebarMenu(model: model, selection: .tracker(host)).labelStyle(.titleAndIcon) }
                     }
@@ -133,7 +133,7 @@ private struct SidebarList: View {
     }
 
     private func statusRow(_ filter: StatusFilter) -> some View {
-        let count = model.count(for: filter), isAlarm = filter == .errored && count > 0
+        let count = model.counts[.status(filter)], isAlarm = filter == .errored && count > 0
         return SidebarRow(symbol: filter.symbol, label: filter.label, sign: statusIcons == .signs ? filter.sign : nil, isAlarm: isAlarm)
             .badge(isAlarm ? Text(count, format: .number).foregroundStyle(QB.error) : Text(count, format: .number))
             .tag(SidebarSelection.status(filter))
@@ -188,7 +188,7 @@ private struct SidebarList: View {
     private var statusLines: [Line] {
         if isEditingStatuses { return StatusFilter.allCases.map { .check($0) } }
         let shown = StatusFilter.allCases.filter {
-            statuses.contains($0) || ($0 == .errored && model.count(for: .errored) > 0) || (!showsMoreStatuses && model.sidebar.status == .status($0))
+            statuses.contains($0) || ($0 == .errored && model.counts[.status(.errored)] > 0) || (!showsMoreStatuses && model.sidebar.status == .status($0))
         }
         let rest = StatusFilter.allCases.filter { !shown.contains($0) }
         return shown.map { .row(.status($0)) } + (rest.isEmpty ? [] : [.more]) + (showsMoreStatuses ? rest.map { .row(.status($0)) } : [])
@@ -202,15 +202,15 @@ private struct SidebarList: View {
         var lines = rows.map(Line.row)
         if isStatusExpanded { lines += statusLines }
         rows = []
-        if isCategoriesExpanded { rows += [.categoryAll, .uncategorized] + model.categories.map { .category($0.name) } }
+        if isCategoriesExpanded { rows += [.categoryAll, .uncategorized] + model.categoryNames.map { .category($0) } }
         if showsTags, isTagsExpanded { rows += [.tagAll, .untagged] + model.tagNames.map { .tag($0) } }
-        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + model.trackerHosts.map { .tracker($0) } }
+        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + model.counts.trackerHosts.map { .tracker($0) } }
         return lines + rows.map(Line.row)
     }
 
     private func row(_ symbol: String, _ label: String, _ selection: SidebarSelection) -> some View {
         SidebarRow(symbol: symbol, label: label)
-            .badge(model.torrents.count { model.matches($0, selection) })
+            .badge(model.counts[selection])
             .tag(selection)
             .contextMenu { SidebarMenu(model: model, selection: selection).labelStyle(.titleAndIcon) }
     }

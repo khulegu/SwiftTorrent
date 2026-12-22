@@ -73,6 +73,7 @@ private struct TorrentListPane: View {
             case .posters: PosterWall()
             }
         }
+            .modifier(TorrentPreview())
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .overlay { TorrentListPlaceholder() }
             .modifier(RemovalToast())

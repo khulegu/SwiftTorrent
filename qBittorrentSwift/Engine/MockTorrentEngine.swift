@@ -13,6 +13,7 @@ final class MockTorrentEngine: TorrentEngine {
     init() {
         let data = MockData.make()
         torrents = data.torrents
+        if let count = ProcessInfo.processInfo.environment["QBT_MOCK_COUNT"].flatMap(Int.init) { torrents = MockData.many(count) }
         speedHistory = data.speedHistory
         stats = SessionStats(
           dhtNodes: 193,
@@ -23,7 +24,21 @@ final class MockTorrentEngine: TorrentEngine {
         )
     }
 
-    func start() { onChange?() }
+    func start() {
+        onChange?()
+        guard torrents.count > 100 else { return }
+        // A long list is there to test the speed, so its numbers move like real ones.
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.moveNumbers() }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func moveNumbers() {
+        for index in torrents.indices {
+            if torrents[index].state == .downloading { torrents[index].downloadSpeed = .random(in: 100_000...9_000_000) }
+            if torrents[index].state == .uploading { torrents[index].uploadSpeed = .random(in: 0...900_000) }
+        }
+        onChange?()
+    }
 
     func addMagnet(_ uri: String) {
         // No real download in the mock build.

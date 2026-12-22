@@ -26,6 +26,7 @@ struct TorrentActions: View {
         if summary.canStart { start }
         if summary.canStop { stop }
         if isOne, !model.isRemote { showInFinder }
+        if isOne, !model.isRemote, summary.isComplete { quickLook }
         Divider()
         category
         tags
@@ -59,6 +60,7 @@ struct TorrentActions: View {
         Menu("Options", systemImage: "slider.horizontal.3") { options }
         Divider()
         showInFinder.disabled(model.isRemote)
+        quickLook.disabled(model.isRemote || !summary.isComplete)
         move
         rename
         poster.disabled(!isOne || !summary.mayHavePoster)
@@ -87,18 +89,26 @@ struct TorrentActions: View {
             .keyboardShortcut(shortcut("r", [.command, .shift]))
     }
 
+    private var quickLook: some View {
+        Button("Quick Look", systemImage: "eye") { model.quickLook(ids) }.keyboardShortcut(shortcut("y"))
+    }
+
     private var poster: some View {
         Button("Choose Poster…", systemImage: "photo") { single { model.ask(.poster($0)) } }
     }
 
     private var category: some View {
         Menu("Category", systemImage: "folder") {
-            choice("None", isOn: summary.category.isEmpty) { ids.forEach { model.setCategory($0, "") } }
-            ForEach(model.categoryNames, id: \.self) { name in
-                Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
+            Group {
+                Toggle(isOn: Binding(get: { summary.category.isEmpty }, set: { _ in ids.forEach { model.setCategory($0, "") } })) { Label("None", systemImage: "folder") }
+                ForEach(model.categoryNames, id: \.self) { name in
+                    Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
+                }
+                Divider()
+                Button("New Category…", systemImage: "plus") { model.ask(.newCategory(for: ids)) }
             }
-            Divider()
-            Button("New Category…") { model.ask(.newCategory(for: ids)) }
+            // A submenu has to ask for its icons itself.
+            .labelStyle(.titleAndIcon)
         }
     }
 
@@ -222,10 +232,6 @@ struct TorrentActions: View {
             let (dht, pex, lsd) = change(on)
             ids.forEach { model.engine.setDiscovery($0, dht: dht, pex: pex, lsd: lsd) }
         }))
-    }
-
-    private func choice(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Toggle(title, isOn: Binding(get: { isOn }, set: { _ in action() }))
     }
 
     private func single(_ action: (Torrent.ID) -> Void) {

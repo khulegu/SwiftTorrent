@@ -8,6 +8,11 @@ What changed for the people who use the app, newest first.
   press Return. The list still filters as you type; Escape closes the answers and keeps the filter.
 - A shorter sidebar: five statuses to start with, and the rest under More. Point at Status and click Edit to choose
   your own. Errored comes by itself, in red, when there is one.
+- Fast with thousands of torrents. Before, 1,000 already kept the app busy all the time.
+- Actions for the Shortcuts app, Spotlight and Siri: add torrents, find, start and stop them, and slow down until a
+  time you choose.
+- Space shows what is in a finished torrent, as in Finder. It is in the menus too: Quick Look, ⌘Y.
+- The Category menu shows the icons of the categories.
 - A calmer list: numbers stand on the right, zeros are left out, stopped and finished torrents are grey,
   and there are no lines between the rows. Settings > Behavior can turn the stripes off. The columns start
   in a new order.

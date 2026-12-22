@@ -1,5 +1,6 @@
 import AppKit
 import Observation
+import os
 
 /// What the toolbar's "Filter by" popup matches the search text against.
 enum FilterField: String, CaseIterable, Identifiable {
@@ -103,25 +104,25 @@ final class AppModel {
         didSet { selectionChanged() }
     }
     var sidebar = SidebarState() {
-        didSet { selectionChanged() }
+        didSet { listChanged() }
     }
 
     var searchText = "" {
-        didSet { selectionChanged() }
+        didSet { listChanged() }
     }
     var isSearching = false
     /// The search field shows its answers (see QuickFind).
     var isFinding = false {
-        didSet { if isFinding != oldValue { selectionChanged() } }
+        didSet { if isFinding != oldValue { listChanged() } }
     }
     var fileFilterText = ""
     var filterField: FilterField = .name {
-        didSet { selectionChanged() }
+        didSet { listChanged() }
     }
     var filtersWithRegex = UserDefaults.standard.bool(forKey: "filterRegex") {
         didSet {
             UserDefaults.standard.set(filtersWithRegex, forKey: "filterRegex")
-            selectionChanged()
+            listChanged()
         }
     }
     var selectedDetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "detailTab") ?? "") ?? .general {
@@ -130,14 +131,16 @@ final class AppModel {
     var showsDetailPanel = UserDefaults.standard.object(forKey: "showsDetailPanel") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsDetailPanel, forKey: "showsDetailPanel") }
     }
-    var torrentSort = [KeyPathComparator(\Torrent.name)]
+    var torrentSort = [KeyPathComparator(\Torrent.name)] {
+        didSet { sortTorrents(); listChanged() }
+    }
 
     /// View > Group By, for the list. The groups that are closed stay closed until the app quits.
     var grouping = TorrentGrouping(rawValue: UserDefaults.standard.string(forKey: "torrentGrouping") ?? "") ?? .none {
         didSet {
             UserDefaults.standard.set(grouping.rawValue, forKey: "torrentGrouping")
             if grouping != .none { UserDefaults.standard.set(grouping.rawValue, forKey: "lastTorrentGrouping") }
-            selectionChanged()
+            listChanged()
         }
     }
     var closedGroups: Set<TorrentGroup.ID> = [] {
@@ -154,11 +157,35 @@ final class AppModel {
         didSet {
             if let remote { remote.setAlternativeLimits(alternativeSpeedLimits); return }
             UserDefaults.standard.set(alternativeSpeedLimits, forKey: "useAltSpeedLimits")
+            slowUntil = nil
             engine.reloadSettings()
         }
     }
 
+    /// The torrents the list shows, in its order, and the same ones in groups. Worked out once for
+    /// every change and not each time a view asks: with thousands of torrents that is slow.
+    private(set) var filteredTorrents: [Torrent] = []
+    private(set) var torrentGroups: [TorrentGroup] = []
+    @ObservationIgnored private var sortedTorrents: [Torrent] = []
+    @ObservationIgnored private var order = TorrentOrder()
+
+    /// When the alternative limits go off again by themselves. Only a shortcut sets it.
+    private(set) var slowUntil = UserDefaults.standard.object(forKey: "altSpeedUntil") as? Date {
+        didSet { UserDefaults.standard.set(slowUntil, forKey: "altSpeedUntil") }
+    }
+
+    /// Goes up when the search field gives the keyboard to the posters. The list gets it from AppKit.
+    var listFocusCount = 0
+
+    /// What Quick Look shows, and all it can go through.
+    var previewed: URL?
+    var previews: [URL] = []
+
+    /// The engine has said once what it has.
+    @ObservationIgnored private(set) var isLoaded = false
+
     // Kept as stored values and only replaced when they really change (see SelectionSummary).
+    private(set) var counts = SidebarCounts()
     private(set) var selectionSummary = SelectionSummary()
     private(set) var categoryNames: [String] = []
     private(set) var tagNames: [String] = []
@@ -310,9 +337,10 @@ final class AppModel {
         if sortedCategories != categoryNames { categoryNames = sortedCategories }
         let tags = Set(torrents.flatMap(\.tags)).union(engine.allTagNames()).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if tags != tagNames { tagNames = tags }
-        selectionChanged()
 
+        isLoaded = true
         guard !isRemote else { updates += 1; return }
+        if let slowUntil, slowUntil <= .now { alternativeSpeedLimits = false }
         applyAltSpeedSchedule()
         runPendingActions()
         system.update(torrents: torrents, stats: stats)
@@ -324,6 +352,10 @@ final class AppModel {
         let all = engine.torrents
         if !leaving.isEmpty { leaving.formIntersection(all.map(\.id)) }
         torrents = leaving.isEmpty ? all : all.filter { !leaving.contains($0.id) }
+        sortTorrents()
+        listChanged()
+        let counts = SidebarCounts(torrents, nestsCategories: usesSubcategories)
+        if counts != self.counts { self.counts = counts }
     }
 
     private func remoteChanged(_ remote: RemoteEngine) {
@@ -350,6 +382,15 @@ final class AppModel {
     /// What a new torrent gets when no dialog asks.
     var addDefaults: AddOptions { remote?.addDefaults ?? .defaults }
 
+    private func sortTorrents() { sortedTorrents = order.sorted(torrents, by: torrentSort) }
+
+    /// The torrents, or what the list shows of them, changed.
+    private func listChanged() {
+        filteredTorrents = filtered()
+        torrentGroups = usesGroups ? grouping.groups(of: filteredTorrents) : []
+        selectionChanged()
+    }
+
     private func selectionChanged() {
         engine.setDetailFocus(selectedTorrent?.id)
         let summary = summary(of: selection)
@@ -364,6 +405,11 @@ final class AppModel {
         guard active != scheduleWasActive else { return }
         scheduleWasActive = active
         if alternativeSpeedLimits != active { alternativeSpeedLimits = active }
+    }
+
+    func slowDown(until end: Date?) {
+        alternativeSpeedLimits = true
+        slowUntil = end
     }
 
     private func updateFreeDiskSpace() {
@@ -381,7 +427,7 @@ final class AppModel {
     func summary(of ids: Set<Torrent.ID>) -> SelectionSummary { summary(of: ids, in: listedTorrents) }
 
     /// The selected torrents, also those that the text in the search field hides.
-    var summaryWithoutSearch: SelectionSummary { summary(of: selection, in: open(sidebarTorrents)) }
+    var summaryWithoutSearch: SelectionSummary { summary(of: selection, in: showsGroups ? open(grouping.groups(of: sidebarTorrents)) : sidebarTorrents) }
 
     private func summary(of ids: Set<Torrent.ID>, in listed: @autoclosure () -> [Torrent]) -> SelectionSummary {
         guard !ids.isEmpty else { return SelectionSummary() }
@@ -405,18 +451,14 @@ final class AppModel {
     /// The details open with a click on a torrent, and close when none is selected.
     var isDetailPanelOpen: Bool { showsDetailPanel && !selectionSummary.isEmpty }
 
-    var torrentGroups: [TorrentGroup] { grouping.groups(of: filteredTorrents) }
-
     /// The torrents whose rows are there, from top to bottom. The posters have no groups.
-    private var listedTorrents: [Torrent] { open(filteredTorrents) }
+    private var listedTorrents: [Torrent] { showsGroups ? open(torrentGroups) : filteredTorrents }
+    private var showsGroups: Bool { usesGroups && ListStyle.current == .list }
 
     /// Without the ones in closed groups.
-    private func open(_ torrents: [Torrent]) -> [Torrent] {
-        guard usesGroups, ListStyle.current == .list else { return torrents }
-        return grouping.groups(of: torrents).filter { !closedGroups.contains($0.id) }.flatMap(\.torrents)
-    }
+    private func open(_ groups: [TorrentGroup]) -> [Torrent] { groups.filter { !closedGroups.contains($0.id) }.flatMap(\.torrents) }
 
-    var filteredTorrents: [Torrent] {
+    private func filtered() -> [Torrent] {
         let torrents = sidebarTorrents
         guard !searchText.isEmpty else { return torrents }
         let matchesText = textMatcher()
@@ -428,7 +470,7 @@ final class AppModel {
     private var sidebarTorrents: [Torrent] {
         guard sidebar.page == nil else { return [] }
         let filters = sidebar.active
-        return torrents.filter { torrent in filters.allSatisfy { matches(torrent, $0) } }.sorted(using: torrentSort)
+        return filters.isEmpty ? sortedTorrents : sortedTorrents.filter { torrent in filters.allSatisfy { matches(torrent, $0) } }
     }
 
     /// The toolbar's search box, matched against the field chosen in the "Filter by" menu.
@@ -443,28 +485,17 @@ final class AppModel {
 
     private func textMatcher() -> (String) -> Bool {
         let text = searchText
-        guard filtersWithRegex else { return { $0.localizedCaseInsensitiveContains(text) } }
+        guard filtersWithRegex else {
+            // "rick and" also finds "Rick.and.Morty", as in the answers of the search field.
+            let words = text.contains(" ") ? QuickFindAnswers.plain(text.trimmingCharacters(in: .whitespaces)) : nil
+            return { name in
+                name.localizedCaseInsensitiveContains(text) || words.map { QuickFindAnswers.plain(name).localizedCaseInsensitiveContains($0) } == true
+            }
+        }
         // Half-typed expressions are often invalid. They match nothing rather than everything.
         guard let regex = try? NSRegularExpression(pattern: text, options: .caseInsensitive) else { return { _ in false } }
         return { regex.firstMatch(in: $0, range: NSRange($0.startIndex..., in: $0)) != nil }
     }
-
-    func count(for filter: StatusFilter) -> Int {
-        torrents.filter { filter.matches($0) }.count
-    }
-
-    /// Every category, alphabetised, with its torrent count.
-    var categories: [(name: String, count: Int)] {
-        categoryNames.map { name in (name, torrents.count { matches($0, .category(name)) }) }
-    }
-
-    /// The trackers' addresses, for the sidebar and the search field.
-    var trackerHosts: [String] {
-        let urls = torrents.flatMap(\.trackers).map(\.url).filter { $0.hasPrefix("udp://") || $0.hasPrefix("http") }
-        return Set(urls.compactMap(Self.trackerHost)).sorted()
-    }
-
-    var uncategorizedCount: Int { torrents.filter { $0.category.isEmpty }.count }
 
     /// Whether a torrent belongs to a sidebar row.
     func matches(_ t: Torrent, _ selection: SidebarSelection) -> Bool {
@@ -484,7 +515,16 @@ final class AppModel {
     }
 
     /// Hostname of a tracker announce URL, used to group torrents by tracker in the sidebar.
-    nonisolated static func trackerHost(_ url: String) -> String? { URL(string: url)?.host }
+    /// The same few addresses come back for every torrent, so each is only taken apart once.
+    nonisolated static func trackerHost(_ url: String) -> String? {
+        hosts.withLock { hosts in
+            if let known = hosts[url] { return known }
+            let host = URL(string: url)?.host
+            hosts[url] = .some(host)
+            return host
+        }
+    }
+    nonisolated private static let hosts = OSAllocatedUnfairLock<[String: String?]>(initialState: [:])
 
     // MARK: - Actions (forwarded to the engine)
 
@@ -535,6 +575,12 @@ final class AppModel {
 
     /// Adds without a dialog: for the rules, the search and the web interface.
     func add(_ source: String, isFile: Bool = false, options: AddOptions) { open(source, isFile: isFile, options: options) }
+
+    /// A shortcut can't show the dialogs that `checked` does, so it hears what is wrong instead.
+    func checkForShortcuts(_ source: String, isFile: Bool) throws {
+        guard let inspection = inspect(source, isFile: isFile) else { throw isFile ? ShortcutError.notATorrent : .noLink }
+        if let id = inspection.existingID { throw ShortcutError.alreadyInList(torrent(id)?.name ?? inspection.name) }
+    }
 
     /// nil options = show the dialog.
     private func open(_ source: String, isFile: Bool, options: AddOptions?) {

@@ -52,6 +52,7 @@ struct PosterWall: View {
                 }
                 .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
                 .onCommand(#selector(NSResponder.selectAll(_:))) { model.selection = Set(torrents.map(\.id)) }
+                .onChange(of: model.listFocusCount) { isFocused = true }
                 .onChange(of: model.revealCount) { if let id = model.selectionSummary.primary { scroller.scrollTo(id) } }
             }
         }

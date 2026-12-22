@@ -75,7 +75,12 @@ private struct TurtleButton: View {
         }
         .toggleStyle(.button)
         .buttonStyle(.plain)
-        .help(model.alternativeSpeedLimits ? "Alternative speed limits are on" : "Alternative speed limits are off")
+        .help(help)
+    }
+
+    private var help: String {
+        guard model.alternativeSpeedLimits else { return "Alternative speed limits are off" }
+        return "Alternative speed limits are on" + ((model.isRemote ? nil : model.slowUntil).map { " until \($0.formatted(date: .omitted, time: .shortened))" } ?? "")
     }
 }
 

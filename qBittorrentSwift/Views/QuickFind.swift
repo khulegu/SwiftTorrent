@@ -39,7 +39,7 @@ struct QuickFindAnswers {
     }
 
     /// "Rick.and.Morty" is found with "rick and". Every character keeps its place.
-    private static func plain(_ text: String) -> String { String(text.map { "._-".contains($0) ? " " : $0 }) }
+    nonisolated static func plain(_ text: String) -> String { String(text.map { "._-".contains($0) ? " " : $0 }) }
 
     /// Which characters of the title were typed.
     static func range(of text: String, in title: String) -> Range<Int>? {
@@ -87,7 +87,7 @@ struct QuickFindAnswers {
         let model = model
         func place(_ row: SidebarSelection, _ icon: QuickFindAnswer.Icon, _ id: String, title: String? = nil) -> QuickFindAnswer {
             QuickFindAnswer(id: id, kind: .place, title: title ?? row.title, icon: icon,
-                            detail: { row.group == .page ? "" : model.torrents.count { model.matches($0, row) }.formatted() },
+                            detail: { row.group == .page ? "" : model.counts[row].formatted() },
                             run: { model.sidebar.showAll(); model.sidebar.choose(row) })
         }
         var places = StatusFilter.allCases.map { filter in
@@ -96,7 +96,7 @@ struct QuickFindAnswers {
         places += model.categoryNames.map { place(.category($0), .symbol(CategoryIcons.shared[$0].symbol, CategoryIcon.color(of: $0)), "category/\($0)") }
         places.append(place(.uncategorized, .symbol("folder"), "uncategorized"))
         places += model.tagNames.map { place(.tag($0), .symbol("tag"), "tag/\($0)") }
-        places += model.trackerHosts.map { place(.tracker($0), .symbol("antenna.radiowaves.left.and.right"), "tracker/\($0)") }
+        places += model.counts.trackerHosts.map { place(.tracker($0), .symbol("antenna.radiowaves.left.and.right"), "tracker/\($0)") }
         places.append(place(.trackerError, .symbol("exclamationmark.triangle"), "trackerError"))
         let defaults = UserDefaults.standard
         if defaults.object(forKey: "showSearchTab") as? Bool ?? true { places.append(place(.search, .symbol("magnifyingglass"), "search")) }
@@ -239,6 +239,7 @@ struct QuickFind: ViewModifier {
         model.searchText = ""
         model.isSearching = false
         field.goToList()
+        model.listFocusCount += 1
         answer.run()
     }
 }

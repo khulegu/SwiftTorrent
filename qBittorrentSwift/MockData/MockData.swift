@@ -13,6 +13,22 @@ enum MockData {
         return (torrents: torrents, speedHistory: speedHistory())
     }
 
+    /// QBT_MOCK_COUNT=5000 fills the list with this many, to test the speed.
+    static func many(_ count: Int) -> [Torrent] {
+        let samples = make().torrents
+        return (0..<count).map { index in
+            let sample = samples[index % samples.count]
+            var torrent = Torrent(name: "\(sample.name) \(index + 1)", size: sample.size + Int64(index) * 1_000_003, progress: sample.progress, state: sample.state,
+                                  seedsConnected: sample.seedsConnected, seedsTotal: sample.seedsTotal, peersConnected: sample.peersConnected, peersTotal: sample.peersTotal,
+                                  downloadSpeed: 0, uploadSpeed: 0, eta: sample.eta, ratio: Double(index % 400) / 100,
+                                  category: sample.category, tags: sample.tags, addedOn: sample.addedOn.addingTimeInterval(-Double(index) * 600), completedOn: sample.completedOn,
+                                  savePath: sample.savePath, files: sample.files, trackers: sample.trackers, peers: sample.peers,
+                                  downloaded: sample.downloaded, uploaded: sample.uploaded)
+            torrent.queuePosition = sample.queuePosition
+            return torrent
+        }
+    }
+
     // The torrent from the reference screenshot.
     private static func rickAndMorty() -> Torrent {
         Torrent(
