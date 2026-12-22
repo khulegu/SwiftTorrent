@@ -4,6 +4,10 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The search field (⌘F) also goes to a status, category, tag, tracker or torrent, and runs commands: type "mov" and
+  press Return. The list still filters as you type; Escape closes the answers and keeps the filter.
+- A shorter sidebar: five statuses to start with, and the rest under More. Point at Status and click Edit to choose
+  your own. Errored comes by itself, in red, when there is one.
 - A calmer list: numbers stand on the right, zeros are left out, stopped and finished torrents are grey,
   and there are no lines between the rows. Settings > Behavior can turn the stripes off. The columns start
   in a new order.

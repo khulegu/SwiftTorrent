@@ -75,6 +75,7 @@ qBittorrentSwift/
 ├── Views/
 │   ├── MainToolbar.swift         # customizable toolbar
 │   ├── SidebarView.swift         # STATUS / CATEGORIES / TAGS / TRACKERS
+│   ├── QuickFind.swift           # the answers under the toolbar's search field
 │   ├── TorrentTableView.swift    # the torrent list, and its groups
 │   ├── DetailPanelView.swift     # bottom panel and its tabs
 │   ├── Detail/                   # General, Trackers, Peers, HTTP Sources, Content, Speed tabs

@@ -110,6 +110,10 @@ final class AppModel {
         didSet { selectionChanged() }
     }
     var isSearching = false
+    /// The search field shows its answers (see QuickFind).
+    var isFinding = false {
+        didSet { if isFinding != oldValue { selectionChanged() } }
+    }
     var fileFilterText = ""
     var filterField: FilterField = .name {
         didSet { selectionChanged() }
@@ -374,9 +378,14 @@ final class AppModel {
 
     /// Describes the torrents a command should act on. Only the ones on screen count: a row
     /// hidden by the sidebar, the search or a closed group must not be removed by a command given to the list.
-    func summary(of ids: Set<Torrent.ID>) -> SelectionSummary {
+    func summary(of ids: Set<Torrent.ID>) -> SelectionSummary { summary(of: ids, in: listedTorrents) }
+
+    /// The selected torrents, also those that the text in the search field hides.
+    var summaryWithoutSearch: SelectionSummary { summary(of: selection, in: open(sidebarTorrents)) }
+
+    private func summary(of ids: Set<Torrent.ID>, in listed: @autoclosure () -> [Torrent]) -> SelectionSummary {
         guard !ids.isEmpty else { return SelectionSummary() }
-        let visible = listedTorrents.filter { ids.contains($0.id) }
+        let visible = listed().filter { ids.contains($0.id) }
         guard let primary = visible.first else { return SelectionSummary() }
         return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
                                 category: primary.category, tags: primary.tags,
@@ -399,20 +408,27 @@ final class AppModel {
     var torrentGroups: [TorrentGroup] { grouping.groups(of: filteredTorrents) }
 
     /// The torrents whose rows are there, from top to bottom. The posters have no groups.
-    private var listedTorrents: [Torrent] {
-        guard usesGroups, ListStyle.current == .list else { return filteredTorrents }
-        return torrentGroups.filter { !closedGroups.contains($0.id) }.flatMap(\.torrents)
+    private var listedTorrents: [Torrent] { open(filteredTorrents) }
+
+    /// Without the ones in closed groups.
+    private func open(_ torrents: [Torrent]) -> [Torrent] {
+        guard usesGroups, ListStyle.current == .list else { return torrents }
+        return grouping.groups(of: torrents).filter { !closedGroups.contains($0.id) }.flatMap(\.torrents)
     }
 
     var filteredTorrents: [Torrent] {
+        let torrents = sidebarTorrents
+        guard !searchText.isEmpty else { return torrents }
+        let matchesText = textMatcher()
+        let found = torrents.filter { matchesSearch($0, matchesText) }
+        // The text may be the name of a filter or a command. The list isn't empty behind those answers.
+        return found.isEmpty && isFinding ? torrents : found
+    }
+
+    private var sidebarTorrents: [Torrent] {
         guard sidebar.page == nil else { return [] }
         let filters = sidebar.active
-        var result = torrents.filter { torrent in filters.allSatisfy { matches(torrent, $0) } }
-        if !searchText.isEmpty {
-            let matchesText = textMatcher()
-            result = result.filter { matchesSearch($0, matchesText) }
-        }
-        return result.sorted(using: torrentSort)
+        return torrents.filter { torrent in filters.allSatisfy { matches(torrent, $0) } }.sorted(using: torrentSort)
     }
 
     /// The toolbar's search box, matched against the field chosen in the "Filter by" menu.
@@ -440,6 +456,12 @@ final class AppModel {
     /// Every category, alphabetised, with its torrent count.
     var categories: [(name: String, count: Int)] {
         categoryNames.map { name in (name, torrents.count { matches($0, .category(name)) }) }
+    }
+
+    /// The trackers' addresses, for the sidebar and the search field.
+    var trackerHosts: [String] {
+        let urls = torrents.flatMap(\.trackers).map(\.url).filter { $0.hasPrefix("udp://") || $0.hasPrefix("http") }
+        return Set(urls.compactMap(Self.trackerHost)).sorted()
     }
 
     var uncategorizedCount: Int { torrents.filter { $0.category.isEmpty }.count }
@@ -584,7 +606,7 @@ final class AppModel {
     }
 
     /// Selects torrents in the list. The filters only go when they hide one of them.
-    private func reveal(_ ids: Set<Torrent.ID>) {
+    func reveal(_ ids: Set<Torrent.ID>) {
         let ids = ids.intersection(torrents.map(\.id))
         guard !ids.isEmpty else { return }
         if !ids.isSubset(of: filteredTorrents.map(\.id)) {

@@ -83,6 +83,19 @@ enum StatusFilter: String, CaseIterable, Identifiable {
     }
 }
 
+/// The statuses that always show in the sidebar. Kept as their names, with commas between them.
+struct ShownStatuses: RawRepresentable {
+    private var filters: Set<StatusFilter> = [.all, .downloading, .seeding, .completed, .stopped]
+
+    init() {}
+    init?(rawValue: String) { filters = Set(rawValue.split(separator: ",").compactMap { StatusFilter(rawValue: String($0)) }).union([.all]) }
+    var rawValue: String { filters.map(\.rawValue).sorted().joined(separator: ",") }
+
+    func contains(_ filter: StatusFilter) -> Bool { filters.contains(filter) }
+    /// All stays: it is the way back.
+    mutating func toggle(_ filter: StatusFilter) { if filter != .all { filters.formSymmetricDifference([filter]) } }
+}
+
 enum DetailTab: String, CaseIterable, Identifiable {
     case general = "General"
     case trackers = "Trackers"

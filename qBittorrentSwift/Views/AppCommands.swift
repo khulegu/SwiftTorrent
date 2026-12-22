@@ -35,7 +35,7 @@ struct AppCommands: Commands {
         }
 
         CommandGroup(after: .textEditing) {
-            Button("Filter Torrents", systemImage: "magnifyingglass") { showWindow(); model.isSearching = true }
+            Button("Find…", systemImage: "magnifyingglass") { showWindow(); model.isSearching = true }
                 .keyboardShortcut("f")
             Toggle("Filter with Regular Expressions", isOn: $model.filtersWithRegex)
         }

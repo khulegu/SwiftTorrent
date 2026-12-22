@@ -17,11 +17,12 @@ struct ContentView: View {
                 MainPane()
                 StatusBarView()
             }
+            .modifier(QuickFind())
             .navigationTitle(model.sidebar.title)
             .navigationSubtitle(model.remote?.server.displayName ?? "")
         }
         .toolbar(id: "main") { MainToolbar(model: model) }
-        .searchable(text: $model.searchText, isPresented: $model.isSearching, placement: .toolbar, prompt: "Filter Torrents")
+        .searchable(text: $model.searchText, isPresented: $model.isSearching, placement: .toolbar, prompt: "Find")
         .searchScopes($model.filterField, activation: .onSearchPresentation) {
             ForEach(FilterField.allCases) { Text($0.rawValue).tag($0) }
         }

@@ -13,6 +13,9 @@ struct SidebarView: View {
 private struct SidebarList: View {
     @Environment(AppModel.self) private var model
     @AppStorage("sidebarStatus") private var isStatusExpanded = true
+    @AppStorage("sidebarStatuses") private var statuses = ShownStatuses()
+    @AppStorage("sidebarMoreStatuses") private var showsMoreStatuses = false
+    @State private var isEditingStatuses = false
     @AppStorage("sidebarCategories") private var isCategoriesExpanded = true
     @AppStorage("sidebarTags") private var isTagsExpanded = true
     @AppStorage("useSubcategories") private var usesSubcategories = false
@@ -27,7 +30,7 @@ private struct SidebarList: View {
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
     private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != .tagAll }
-    private var showsTrackers: Bool { !trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
+    private var showsTrackers: Bool { !model.trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
 
     var body: some View {
@@ -41,12 +44,27 @@ private struct SidebarList: View {
                 }
             }
 
-            Section("Status", isExpanded: $isStatusExpanded) {
-                ForEach(StatusFilter.allCases) { filter in
-                    SidebarRow(symbol: filter.symbol, label: filter.label, sign: statusIcons == .signs ? filter.sign : nil)
-                        .badge(model.count(for: filter))
-                        .tag(SidebarSelection.status(filter))
-                        .contextMenu { SidebarMenu(model: model, selection: .status(filter)).labelStyle(.titleAndIcon) }
+            Section(isExpanded: $isStatusExpanded) {
+                ForEach(statusLines, id: \.self) { line in
+                    switch line {
+                    case .row(.status(let filter)): statusRow(filter)
+                    case .check(let filter):
+                        Toggle(filter.label, isOn: Binding(get: { statuses.contains(filter) }, set: { _ in statuses.toggle(filter) }))
+                            .disabled(filter == .all)
+                    default:
+                        Button { showsMoreStatuses.toggle() } label: {
+                            Label(showsMoreStatuses ? "Less" : "More", systemImage: showsMoreStatuses ? "chevron.down" : "chevron.right")
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            } header: {
+                HoverHeader(title: "Status", isAlwaysShown: isEditingStatuses) {
+                    Button(isEditingStatuses ? "Done" : "Edit") { editStatuses(!isEditingStatuses) }
+                        .help(isEditingStatuses ? "" : "Choose the statuses that always show")
                 }
             }
 
@@ -94,7 +112,7 @@ private struct SidebarList: View {
                     row("antenna.radiowaves.left.and.right", "All", .trackerAll)
                     row("antenna.radiowaves.left.and.right.slash", "Without Trackers", .trackerless)
                     row("exclamationmark.triangle", "Tracker Errors", .trackerError)
-                    ForEach(trackerHosts, id: \.self) { host in
+                    ForEach(model.trackerHosts, id: \.self) { host in
                         SidebarRow(symbol: "antenna.radiowaves.left.and.right", label: host)
                             .badge(model.torrents.count { model.matches($0, .tracker(host)) })
                             .tag(SidebarSelection.tracker(host))
@@ -104,7 +122,7 @@ private struct SidebarList: View {
             }
         }
         .listStyle(.sidebar)
-        .background(SidebarInput(count: order.count, choose: choose, move: move))
+        .background(SidebarInput(count: lines.count, choose: choose, move: move))
         .onAppear { shown = model.sidebar.rows }
         // For the changes that come from elsewhere, like a removed category or Show All Torrents.
         .onChange(of: model.sidebar.rows) { showChoices() }
@@ -114,17 +132,42 @@ private struct SidebarList: View {
         RunLoop.main.perform(inModes: [.common]) { MainActor.assumeIsolated { shown = model.sidebar.rows } }
     }
 
+    private func statusRow(_ filter: StatusFilter) -> some View {
+        let count = model.count(for: filter), isAlarm = filter == .errored && count > 0
+        return SidebarRow(symbol: filter.symbol, label: filter.label, sign: statusIcons == .signs ? filter.sign : nil, isAlarm: isAlarm)
+            .badge(isAlarm ? Text(count, format: .number).foregroundStyle(QB.error) : Text(count, format: .number))
+            .tag(SidebarSelection.status(filter))
+            .contextMenu {
+                Group {
+                    SidebarMenu(model: model, selection: .status(filter))
+                    Divider()
+                    Button("Choose Statuses", systemImage: "checklist") { editStatuses(true) }
+                }
+                .labelStyle(.titleAndIcon)
+            }
+    }
+
+    private func editStatuses(_ isOn: Bool) {
+        if isOn { isStatusExpanded = true }
+        isEditingStatuses = isOn
+    }
+
     private func choose(_ index: Int, isCommandClick: Bool) {
-        let row = order[index]
+        let row: SidebarSelection
+        switch lines[index] {
+        case .row(let chosen): row = chosen
+        case .more: showsMoreStatuses.toggle(); return
+        case .check(let filter): statuses.toggle(filter); return
+        }
         if isCommandClick, model.sidebar.rows.contains(row) { model.sidebar.clear(row) } else { model.sidebar.choose(row) }
         shown = model.sidebar.rows
     }
 
     private func move(_ step: Int) -> Int? {
         let before = model.sidebar.rows
-        model.sidebar.move(by: step, in: order)
+        model.sidebar.move(by: step, in: lines.compactMap { if case .row(let row) = $0 { row } else { nil } })
         shown = model.sidebar.rows
-        return model.sidebar.rows.subtracting(before).first.flatMap(order.firstIndex)
+        return model.sidebar.rows.subtracting(before).first.flatMap { lines.firstIndex(of: .row($0)) }
     }
 
     /// Clicks and arrow keys go through `SidebarInput`. This is for the other ways to choose a row,
@@ -138,16 +181,31 @@ private struct SidebarList: View {
         })
     }
 
-    /// Every row of the open sections, from top to bottom.
-    private var order: [SidebarSelection] {
+    /// What a line of the sidebar is.
+    private enum Line: Hashable { case row(SidebarSelection), more, check(StatusFilter) }
+
+    /// The statuses you chose, an error when there is one, and the filter that is on. The rest is under More.
+    private var statusLines: [Line] {
+        if isEditingStatuses { return StatusFilter.allCases.map { .check($0) } }
+        let shown = StatusFilter.allCases.filter {
+            statuses.contains($0) || ($0 == .errored && model.count(for: .errored) > 0) || (!showsMoreStatuses && model.sidebar.status == .status($0))
+        }
+        let rest = StatusFilter.allCases.filter { !shown.contains($0) }
+        return shown.map { .row(.status($0)) } + (rest.isEmpty ? [] : [.more]) + (showsMoreStatuses ? rest.map { .row(.status($0)) } : [])
+    }
+
+    /// Every line of the open sections, from top to bottom.
+    private var lines: [Line] {
         var rows: [SidebarSelection] = []
         if showsSearch { rows.append(.search) }
         if showsFeeds { rows.append(.rss) }
-        if isStatusExpanded { rows += StatusFilter.allCases.map { .status($0) } }
+        var lines = rows.map(Line.row)
+        if isStatusExpanded { lines += statusLines }
+        rows = []
         if isCategoriesExpanded { rows += [.categoryAll, .uncategorized] + model.categories.map { .category($0.name) } }
         if showsTags, isTagsExpanded { rows += [.tagAll, .untagged] + model.tagNames.map { .tag($0) } }
-        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + trackerHosts.map { .tracker($0) } }
-        return rows
+        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + model.trackerHosts.map { .tracker($0) } }
+        return lines + rows.map(Line.row)
     }
 
     private func row(_ symbol: String, _ label: String, _ selection: SidebarSelection) -> some View {
@@ -173,34 +231,37 @@ private struct SidebarList: View {
         }
         if panel.runModal() == .OK, let url = panel.url { model.setCategoryPath(name, path: url.path) }
     }
-
-    private var trackerHosts: [String] {
-        let urls = model.torrents.flatMap { $0.trackers }
-            .map(\.url)
-            .filter { $0.hasPrefix("udp://") || $0.hasPrefix("http") }
-        let hosts = urls.compactMap { URL(string: $0)?.host }
-        return Array(Set(hosts)).sorted()
-    }
 }
 
-/// A section's title with a button to add something to it, visible under the pointer.
+/// A section's title with a button to add something to it.
 private struct AddingHeader: View {
     let title: String
     let help: String
     let add: () -> Void
+
+    var body: some View {
+        HoverHeader(title: title) {
+            Button(help, systemImage: "plus", action: add).labelStyle(.iconOnly).help(help)
+        }
+    }
+}
+
+/// A section's title with a button that is visible under the pointer.
+private struct HoverHeader<Action: View>: View {
+    let title: String
+    var isAlwaysShown = false
+    @ViewBuilder let action: Action
     @State private var isUnderPointer = false
 
     var body: some View {
         HStack {
             Text(title)
             Spacer()
-            Button(help, systemImage: "plus", action: add)
-                .labelStyle(.iconOnly)
+            action
                 .buttonStyle(.borderless)
-                .help(help)
                 // Above the numbers of the rows.
                 .padding(.trailing, 12)
-                .opacity(isUnderPointer ? 1 : 0)
+                .opacity(isUnderPointer || isAlwaysShown ? 1 : 0)
                 // VoiceOver has no pointer.
                 .accessibilityHidden(false)
         }
