@@ -1,8 +1,8 @@
-# Releasing qBittorrentSwift
+# Releasing SwiftTorrent
 
 The native dependencies (libtorrent, OpenSSL) are built from source as **static
 libraries** into `./Vendor` and linked into the app. The shipped `.app` contains
-no third-party dylibs — nothing to bundle or relink, no Homebrew needed at build
+one framework, Sparkle, which installs updates; no Homebrew is needed at build
 or run time, and we control the architecture and minimum macOS instead of
 inheriting Homebrew's choices.
 
@@ -53,6 +53,24 @@ xcrun notarytool store-credentials QBT_NOTARY \
   --apple-id <you@example.com> --team-id Y5B2XRS72W --password <app-specific-password>
 ```
 
+### 4. The key that signs updates
+
+Sparkle installs an update only if it is signed with this key. Make it once:
+
+```sh
+build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account swifttorrent
+```
+
+The private key goes into the login keychain. The public key it prints goes into `Info.plist` as
+`SUPublicEDKey`; until it is there, the app shows nothing about updates. Keep a copy of the
+private key somewhere safe (`generate_keys --account swifttorrent -x <file>`), never in a
+repository: without it, installed copies can't be updated any more.
+
+### 5. The public repository
+
+`khulegu/swifttorrent` holds only releases; the code stays in this private repository. The app looks
+at `releases/latest/download/appcast.xml` there (`SUFeedURL` in `Info.plist`).
+
 ## Build a release
 
 ```sh
@@ -61,27 +79,36 @@ scripts/make-release.sh
 
 Outputs in `dist/`:
 
-- `qBittorrentSwift.app` — stapled, ready to run
-- `SwiftTorrent-<version>.dmg` — notarized + stapled, for distribution
+- `SwiftTorrent.app`: stapled, ready to run
+- `upload/SwiftTorrent.dmg`: notarized and stapled
+- `upload/appcast.xml`: the list of versions, signed, with the notes from `CHANGELOG.md`
+
+Look at them, then put them on the public releases page (it asks first):
+
+```sh
+scripts/publish-release.sh
+```
+
+A web page can always link to the newest version with
+`https://github.com/khulegu/swifttorrent/releases/latest/download/SwiftTorrent.dmg`.
 
 Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID Application: Name (TEAMID)"`.
 
 ## What `make-release.sh` does
 
 1. Clean **unsigned** Release build (arm64).
-2. Sanity gate: `otool -L` asserts the binary references only system/Swift dylibs
-   (no third-party dynamic deps — they're statically linked).
-3. Sign once with Developer ID under the hardened runtime (no per-dylib pass; the
-   bundle has no nested dylibs).
-4. Zip → `notarytool submit --wait` → `stapler staple` the app.
-5. Build a `.dmg`, sign + notarize + staple it too.
+2. Sanity gate: `otool -L` asserts that the binary uses only system libraries and Sparkle.
+3. Sign with Developer ID under the hardened runtime: Sparkle's helpers, Sparkle, then the app.
+4. Zip, `notarytool submit --wait`, and `stapler staple` the app.
+5. Build a `.dmg`, sign, notarize and staple it too.
+6. Write and sign `appcast.xml`.
 
 ## Verifying a build
 
 ```sh
-spctl -a -vvv -t exec dist/qBittorrentSwift.app   # → accepted, source=Notarized Developer ID
-xcrun stapler validate dist/qBittorrentSwift.app  # → The validate action worked!
-otool -L dist/qBittorrentSwift.app/Contents/MacOS/qBittorrentSwift   # → only /usr/lib, /System, /usr/lib/swift
+spctl -a -vvv -t exec dist/SwiftTorrent.app   # → accepted, source=Notarized Developer ID
+xcrun stapler validate dist/SwiftTorrent.app  # → The validate action worked!
+otool -L dist/SwiftTorrent.app/Contents/MacOS/SwiftTorrent   # → only /usr/lib, /System and Sparkle
 ```
 
 The real test: copy the `.dmg` to another Apple Silicon Mac (no Homebrew needed)

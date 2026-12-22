@@ -3,6 +3,8 @@ import AppKit
 /// The few things SwiftUI has no scene or modifier for.
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) { Updates.shared.start() }
+
     /// Transfers go on without a window, so closing it must not quit.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

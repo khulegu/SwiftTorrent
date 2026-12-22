@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- SwiftTorrent looks for new versions and installs them.
+- The About window shows the licenses of what the app is built with.
+
 ## 1.1.0 (2026-12-22)
 
 - A Mac app in look and feel: toolbar, menus, settings, blue theme, compact tables, the qb icon.

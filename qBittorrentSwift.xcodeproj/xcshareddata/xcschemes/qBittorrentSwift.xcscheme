@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "AB00000000000000000000A5"
-               BuildableName = "qBittorrentSwift.app"
+               BuildableName = "SwiftTorrent.app"
                BlueprintName = "qBittorrentSwift"
                ReferencedContainer = "container:qBittorrentSwift.xcodeproj">
             </BuildableReference>
@@ -45,7 +45,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AB00000000000000000000A5"
-            BuildableName = "qBittorrentSwift.app"
+            BuildableName = "SwiftTorrent.app"
             BlueprintName = "qBittorrentSwift"
             ReferencedContainer = "container:qBittorrentSwift.xcodeproj">
          </BuildableReference>
@@ -62,7 +62,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "AB00000000000000000000A5"
-            BuildableName = "qBittorrentSwift.app"
+            BuildableName = "SwiftTorrent.app"
             BlueprintName = "qBittorrentSwift"
             ReferencedContainer = "container:qBittorrentSwift.xcodeproj">
          </BuildableReference>

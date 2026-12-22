@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 #
-# Build a Developer ID-signed, Apple-notarized release of qBittorrentSwift.
+# Build a Developer ID-signed, Apple-notarized release of SwiftTorrent.
 #
 # libtorrent + OpenSSL are linked STATICALLY (see scripts/build-deps.sh), so the
-# app bundle contains no third-party dylibs: there's nothing to relink or bundle,
-# the hardened runtime needs no library-validation exception, and signing is a
-# single pass over the .app. We just build, sign, notarize, and staple.
+# only framework in the bundle is Sparkle, which installs updates. We build, sign
+# Sparkle's helpers and the app, notarize, staple, and write the list of versions
+# (appcast.xml) that installed copies of the app look at. Nothing is uploaded:
+# scripts/publish-release.sh does that.
 #
 # One-time prerequisites (see RELEASE.md):
 #   1. scripts/build-deps.sh has been run (populates ./Vendor)
 #   2. a "Developer ID Application" certificate in the keychain
 #   3. a notarytool keychain profile (default name: QBT_NOTARY)
+#   4. the key that signs updates, in the keychain (account: swifttorrent)
 #
 # Usage:  scripts/make-release.sh
 # Env overrides:
@@ -33,6 +35,9 @@ NOTARY_PROFILE="${NOTARY_PROFILE:-QBT_NOTARY}"
 TEAM_ID="Y5B2XRS72W"   # Khulegu Batnasan; never sign with another team's certificate
 BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
+SPARKLE_BIN="$BUILD_DIR/SourcePackages/artifacts/sparkle/Sparkle/bin"
+SPARKLE_ACCOUNT="swifttorrent"
+RELEASES="https://github.com/khulegu/swifttorrent/releases"
 
 bold() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -55,12 +60,15 @@ xcrun notarytool history --keychain-profile "$NOTARY_PROFILE" >/dev/null 2>&1 ||
   "notarytool profile '$NOTARY_PROFILE' not found. Create it with:
   xcrun notarytool store-credentials $NOTARY_PROFILE ...   (see RELEASE.md)"
 
+plutil -extract SUPublicEDKey raw Info.plist >/dev/null 2>&1 || die \
+  "Info.plist has no SUPublicEDKey, so this build could never update itself. See RELEASE.md."
+
 SETTINGS="$(xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
   -showBuildSettings 2>/dev/null)"
 setting() { awk -F' = ' -v k="$1" '$1 ~ "^ *"k"$" {print $2; exit}' <<<"$SETTINGS"; }
 VERSION="$(setting MARKETING_VERSION)"
-FULL_PRODUCT_NAME="$(setting FULL_PRODUCT_NAME)"   # qBittorrentSwift.app
-EXECUTABLE_NAME="$(setting EXECUTABLE_NAME)"        # qBittorrentSwift
+FULL_PRODUCT_NAME="$(setting FULL_PRODUCT_NAME)"   # SwiftTorrent.app
+EXECUTABLE_NAME="$(setting EXECUTABLE_NAME)"        # SwiftTorrent
 [[ -n "$FULL_PRODUCT_NAME" && -n "$EXECUTABLE_NAME" ]] || die "Could not read build settings."
 
 # What is given out has to be findable in git later.
@@ -87,13 +95,21 @@ xcodebuild -project "$PROJECT" -scheme "$SCHEME" -configuration Release \
 APP="$DIST_DIR/$FULL_PRODUCT_NAME"
 ditto "$BUILD_DIR/Build/Products/Release/$FULL_PRODUCT_NAME" "$APP"
 
-# Sanity: a release build must have no third-party dylib references (static link).
+# Sanity: apart from Sparkle, everything is linked statically.
 EXT="$(otool -L "$APP/Contents/MacOS/$EXECUTABLE_NAME" | tail -n +2 | awk '{print $1}' \
-  | grep -vE '^/usr/lib/|^/System/' || true)"
+  | grep -vE '^/usr/lib/|^/System/|^@rpath/Sparkle\.framework/' || true)"
 [[ -z "$EXT" ]] || die "Unexpected external dylib references:$(printf '\n  %s' $EXT)"
 
 # --- 3. sign (Developer ID, hardened runtime) ------------------------------
 bold "Signing (Developer ID, hardened runtime)"
+sign() { codesign --force --timestamp --options runtime --sign "$DEVID" "$@"; }
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+# From the inside out, and never with --deep: the helpers have their own entitlements.
+sign "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+sign "$SPARKLE/Versions/B/Autoupdate"
+sign "$SPARKLE/Versions/B/Updater.app"
+sign "$SPARKLE"
 codesign --force --timestamp --options runtime \
   --entitlements "$ENTITLEMENTS" --sign "$DEVID" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
@@ -132,15 +148,33 @@ fi
 
 # --- 5. package as a notarized .dmg ---------------------------------------
 bold "Building dmg"
-DMG="$DIST_DIR/SwiftTorrent-$VERSION.dmg"
-hdiutil create -volname "SwiftTorrent" -srcfolder "$APP" -ov -format UDZO "$DMG"
+# The same name for every version, so that a web page can always link to the newest one:
+# $RELEASES/latest/download/SwiftTorrent.dmg
+UPDATE_DIR="$DIST_DIR/upload"
+DMG="$UPDATE_DIR/SwiftTorrent.dmg"
+STAGE="$(mktemp -d)"
+mkdir -p "$UPDATE_DIR"
+ditto "$APP" "$STAGE/SwiftTorrent.app"
+ln -s /Applications "$STAGE/Applications"
+hdiutil create -volname "SwiftTorrent" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+rm -rf "$STAGE"
 codesign --force --timestamp --sign "$DEVID" "$DMG"
 bold "Notarizing dmg"
 notarize "$DMG"
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 
+# --- 6. the list of versions ----------------------------------------------
+bold "Writing appcast.xml"
+# "## 1.2.0 (date)" up to the next version.
+awk -v v="$VERSION" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > "$UPDATE_DIR/SwiftTorrent.md"
+[[ -n "$(tr -d '[:space:]' < "$UPDATE_DIR/SwiftTorrent.md")" ]] || die "CHANGELOG.md says nothing about $VERSION."
+"$SPARKLE_BIN/generate_appcast" --account "$SPARKLE_ACCOUNT" --embed-release-notes --maximum-deltas 0 \
+  --download-url-prefix "$RELEASES/download/v$VERSION/" "$UPDATE_DIR"
+grep -q 'sparkle:edSignature=' "$UPDATE_DIR/appcast.xml" || die "The update isn't signed: is the update key in the keychain?"
+
 bold "Done"
 echo "Stapled app:   $APP"
 echo "Notarized dmg: $DMG"
+echo "Not uploaded yet: scripts/publish-release.sh"
 spctl -a -vvv -t exec "$APP" || true

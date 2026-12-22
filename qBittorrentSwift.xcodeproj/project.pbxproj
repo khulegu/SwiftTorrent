@@ -7,11 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		762D251E2FF3C28F00ED08AA /* SwiftUIIntrospect-Static in Frameworks */ = {isa = PBXBuildFile; productRef = 762D251D2FF3C28F00ED08AA /* SwiftUIIntrospect-Static */; };
+		AB00000000000000000000E1 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AB00000000000000000000E3 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		AB00000000000000000000A4 /* qBittorrentSwift.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = qBittorrentSwift.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB00000000000000000000A4 /* SwiftTorrent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftTorrent.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -23,7 +23,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				762D251E2FF3C28F00ED08AA /* SwiftUIIntrospect-Static in Frameworks */,
+				AB00000000000000000000E1 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -41,7 +41,7 @@
 		AB00000000000000000000A3 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				AB00000000000000000000A4 /* qBittorrentSwift.app */,
+				AB00000000000000000000A4 /* SwiftTorrent.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -66,7 +66,7 @@
 			);
 			name = qBittorrentSwift;
 			productName = qBittorrentSwift;
-			productReference = AB00000000000000000000A4 /* qBittorrentSwift.app */;
+			productReference = AB00000000000000000000A4 /* SwiftTorrent.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -95,7 +95,7 @@
 			mainGroup = AB00000000000000000000A2;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
-				762D25182FF3C28F00ED08AA /* XCRemoteSwiftPackageReference "swiftui-introspect" */,
+				AB00000000000000000000E2 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			productRefGroup = AB00000000000000000000A3 /* Products */;
 			projectDirPath = "";
@@ -294,7 +294,8 @@
 					"-lcrypto",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = qBittorrentSwift;
+				PRODUCT_NAME = SwiftTorrent;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "qBittorrentSwift/qBittorrentSwift-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -352,7 +353,8 @@
 					"-lcrypto",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = qBittorrentSwift;
+				PRODUCT_NAME = SwiftTorrent;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "qBittorrentSwift/qBittorrentSwift-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -383,21 +385,21 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		762D25182FF3C28F00ED08AA /* XCRemoteSwiftPackageReference "swiftui-introspect" */ = {
+		AB00000000000000000000E2 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
 			isa = XCRemoteSwiftPackageReference;
-			repositoryURL = "https://github.com/siteline/swiftui-introspect";
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 26.0.1;
+				minimumVersion = 2.11.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
-		762D251D2FF3C28F00ED08AA /* SwiftUIIntrospect-Static */ = {
+		AB00000000000000000000E3 /* Sparkle */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = 762D25182FF3C28F00ED08AA /* XCRemoteSwiftPackageReference "swiftui-introspect" */;
-			productName = "SwiftUIIntrospect-Static";
+			package = AB00000000000000000000E2 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

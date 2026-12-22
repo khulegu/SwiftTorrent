@@ -109,5 +109,6 @@ closed them. Requests from web access and share limits act at once, and delete f
 
 ## License
 
-MIT — see [LICENSE](LICENSE). The BitTorrent engine, libtorrent-rasterbar, is BSD-3-Clause;
-it is *linked*, not vendored. No qBittorrent (GPL) source is used.
+MIT, see [LICENSE](LICENSE). The licenses of libtorrent, OpenSSL, Boost and Sparkle are in
+[Licenses.txt](qBittorrentSwift/Licenses.txt), which the About window shows; after a new version of one of
+them, look if its license changed. No qBittorrent (GPL) source is used.

@@ -52,6 +52,13 @@
 			</array>
 		</dict>
 	</array>
+	<!-- Updates (Sparkle). Without SUPublicEDKey the app has no updater: see RELEASE.md. -->
+	<key>SUFeedURL</key>
+	<string>https://github.com/khulegu/swifttorrent/releases/latest/download/appcast.xml</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 	<key>UTImportedTypeDeclarations</key>
 	<array>
 		<dict>

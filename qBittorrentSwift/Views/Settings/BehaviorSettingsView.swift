@@ -58,6 +58,7 @@ struct BehaviorSettingsView: View {
                 Toggle("Keep the Mac awake while downloading", isOn: $preventSleepDownloading)
                 Toggle("Keep the Mac awake while seeding", isOn: $preventSleepSeeding)
             }
+            if Updates.shared.isAvailable { UpdateSettingsSection(updates: Updates.shared) }
         }
         .formStyle(.grouped)
     }

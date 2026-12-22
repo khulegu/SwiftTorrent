@@ -7,14 +7,15 @@ Deferred work, roughly in priority order. Nothing here is broken — it's not bu
 libtorrent and OpenSSL are linked statically, and `scripts/make-release.sh` signs with team
 `Y5B2XRS72W` only. Still to do:
 
-- **Developer ID certificate.** There is none in the keychain yet, so the app can't be
-  notarized for other Macs.
+- **Before the first public release** (steps in `RELEASE.md`): the Developer ID certificate and the
+  notarization login on this Mac, the key that signs updates, and the public repository
+  `khulegu/swifttorrent`. Until the key is in `Info.plist`, the updater is built in but hidden.
+- **Another icon.** "qb" is close to qBittorrent's own logo.
+- **`make-release.sh`** hasn't run since Sparkle was added: it needs the certificate.
 
 ## Differences from qBittorrent 5.2
 
 - **Translations.** The app is in English only.
-- **Update check.** Researched, not built (the Updates tab of the design document). The plan is
-  Sparkle; it needs a public place for releases, a signing key and a Developer ID certificate.
 - **Web access.** Search plugins, the run-a-program commands and the sign-in can't be changed
   from the web, on purpose.
 - **Other servers.** Their RSS, search, log and most preferences are only on their web page. Two

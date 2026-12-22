@@ -8,6 +8,14 @@ struct AppCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About SwiftTorrent", systemImage: "info.circle") { AboutPanel.show() }
+            if Updates.shared.isAvailable {
+                Button("Check for Updates…", systemImage: "arrow.triangle.2.circlepath") { Updates.shared.check() }
+                    .disabled(!Updates.shared.canCheck)
+            }
+        }
+
         CommandGroup(replacing: .newItem) {
             Button("Open Torrent File…", systemImage: "doc.badge.plus") { showWindow(); model.chooseTorrentFiles() }
                 .keyboardShortcut("o")
