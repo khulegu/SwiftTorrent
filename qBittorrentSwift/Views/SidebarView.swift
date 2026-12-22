@@ -190,11 +190,12 @@ private struct SidebarList: View {
     }
 }
 
-/// A section's title with a button to add something to it.
+/// A section's title with a button to add something to it, visible under the pointer.
 private struct AddingHeader: View {
     let title: String
     let help: String
     let add: () -> Void
+    @State private var isUnderPointer = false
 
     var body: some View {
         HStack {
@@ -206,7 +207,12 @@ private struct AddingHeader: View {
                 .help(help)
                 // Above the numbers of the rows.
                 .padding(.trailing, 12)
+                .opacity(isUnderPointer ? 1 : 0)
+                // VoiceOver has no pointer.
+                .accessibilityHidden(false)
         }
+        .contentShape(.rect)
+        .onHover { isUnderPointer = $0 }
     }
 }
 

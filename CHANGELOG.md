@@ -16,7 +16,7 @@ What changed for the people who use the app, newest first.
   The trackers of private torrents stay as they are.
 - The chosen filters in the sidebar have a soft grey fill instead of a blue one.
 - Choosing a filter no longer makes the other chosen filters flicker.
-- A plus button beside Categories and Tags in the sidebar, instead of "New Category" at the bottom.
+- Point at Categories or Tags in the sidebar for a plus button, instead of "New Category" at the bottom.
 - A double click on the line between two column titles fits the column to its content.
 - The details open when you click a torrent, and close when none is selected.
   Their button is gone from the toolbar; View > Show Details turns them off and on.
