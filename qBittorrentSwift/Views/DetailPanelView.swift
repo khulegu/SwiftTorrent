@@ -16,7 +16,6 @@ struct DetailPanelView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
 
-            Divider()
             DetailTabContent()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

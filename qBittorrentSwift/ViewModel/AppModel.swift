@@ -165,6 +165,8 @@ final class AppModel {
     /// The torrents the list shows, in its order, and the same ones in groups. Worked out once for
     /// every change and not each time a view asks: with thousands of torrents that is slow.
     private(set) var filteredTorrents: [Torrent] = []
+    /// "19 torrents, 2 downloading", for under the title.
+    private(set) var listFacts = ""
     private(set) var torrentGroups: [TorrentGroup] = []
     @ObservationIgnored private var sortedTorrents: [Torrent] = []
     @ObservationIgnored private var order = TorrentOrder()
@@ -387,8 +389,17 @@ final class AppModel {
     /// The torrents, or what the list shows of them, changed.
     private func listChanged() {
         filteredTorrents = filtered()
+        let facts = facts(of: filteredTorrents)
+        if facts != listFacts { listFacts = facts }
         torrentGroups = usesGroups ? grouping.groups(of: filteredTorrents) : []
         selectionChanged()
+    }
+
+    private func facts(of torrents: [Torrent]) -> String {
+        guard !torrents.isEmpty else { return "" }
+        let count = torrents.count == 1 ? "1 torrent" : "\(torrents.count.formatted()) torrents"
+        let moving = torrents.count { $0.state == .downloading }
+        return moving > 0 ? "\(count), \(moving.formatted()) downloading" : count
     }
 
     private func selectionChanged() {
@@ -501,7 +512,6 @@ final class AppModel {
     func matches(_ t: Torrent, _ selection: SidebarSelection) -> Bool {
         switch selection {
         case .status(let filter): filter.matches(t)
-        case .categoryAll, .tagAll, .trackerAll: true
         case .uncategorized: t.category.isEmpty
         case .category(let name):
             t.category == name || (usesSubcategories && t.category.hasPrefix(name + "/"))

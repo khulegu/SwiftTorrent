@@ -20,7 +20,7 @@ private struct SidebarList: View {
     @AppStorage("sidebarTags") private var isTagsExpanded = true
     @AppStorage("useSubcategories") private var usesSubcategories = false
     @AppStorage("sidebarTrackers") private var isTrackersExpanded = true
-    /// The highlighted rows: one in every section.
+    /// The highlighted rows: the filters that are on, or All.
     @State private var shown = Set<SidebarSelection>()
 
     @AppStorage("showSearchTab") private var showsSearch = true
@@ -29,8 +29,8 @@ private struct SidebarList: View {
     /// The feeds and their rules belong to this Mac.
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
-    private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != .tagAll }
-    private var showsTrackers: Bool { !model.counts.trackerHosts.isEmpty || model.sidebar.tracker != .trackerAll }
+    private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != nil }
+    private var showsTrackers: Bool { !model.counts.trackerHosts.isEmpty || model.sidebar.tracker != nil }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
 
     var body: some View {
@@ -69,7 +69,6 @@ private struct SidebarList: View {
             }
 
             Section(isExpanded: $isCategoriesExpanded) {
-                row("folder", "All", .categoryAll)
                 row("folder", "Uncategorized", .uncategorized)
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
                 ForEach(model.categoryNames, id: \.self) { category in
@@ -90,7 +89,6 @@ private struct SidebarList: View {
             // A chosen tag can disappear, on a server for example. Its section stays, to choose another.
             if showsTags {
                 Section(isExpanded: $isTagsExpanded) {
-                    row("tag", "All", .tagAll)
                     row("tag.slash", "Untagged", .untagged)
                     ForEach(model.tagNames, id: \.self) { tag in
                         SidebarRow(symbol: "tag", label: tag)
@@ -109,7 +107,6 @@ private struct SidebarList: View {
 
             if showsTrackers {
                 Section("Trackers", isExpanded: $isTrackersExpanded) {
-                    row("antenna.radiowaves.left.and.right", "All", .trackerAll)
                     row("antenna.radiowaves.left.and.right.slash", "Without Trackers", .trackerless)
                     row("exclamationmark.triangle", "Tracker Errors", .trackerError)
                     ForEach(model.counts.trackerHosts, id: \.self) { host in
@@ -159,7 +156,8 @@ private struct SidebarList: View {
         case .more: showsMoreStatuses.toggle(); return
         case .check(let filter): statuses.toggle(filter); return
         }
-        if isCommandClick, model.sidebar.rows.contains(row) { model.sidebar.clear(row) } else { model.sidebar.choose(row) }
+        // A second click takes a filter off. The search and RSS pages stay, unless Command is down.
+        if model.sidebar.rows.contains(row), isCommandClick || row.group != .page { model.sidebar.clear(row) } else { model.sidebar.choose(row) }
         shown = model.sidebar.rows
     }
 
@@ -202,9 +200,9 @@ private struct SidebarList: View {
         var lines = rows.map(Line.row)
         if isStatusExpanded { lines += statusLines }
         rows = []
-        if isCategoriesExpanded { rows += [.categoryAll, .uncategorized] + model.categoryNames.map { .category($0) } }
-        if showsTags, isTagsExpanded { rows += [.tagAll, .untagged] + model.tagNames.map { .tag($0) } }
-        if showsTrackers, isTrackersExpanded { rows += [.trackerAll, .trackerless, .trackerError] + model.counts.trackerHosts.map { .tracker($0) } }
+        if isCategoriesExpanded { rows += [.uncategorized] + model.categoryNames.map { .category($0) } }
+        if showsTags, isTagsExpanded { rows += [.untagged] + model.tagNames.map { .tag($0) } }
+        if showsTrackers, isTrackersExpanded { rows += [.trackerless, .trackerError] + model.counts.trackerHosts.map { .tracker($0) } }
         return lines + rows.map(Line.row)
     }
 

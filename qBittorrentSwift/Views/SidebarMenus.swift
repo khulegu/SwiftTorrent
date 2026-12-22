@@ -32,14 +32,14 @@ struct SidebarMenu: View {
 
     private var canBeChanged: Bool {
         switch selection {
-        case .categoryAll, .uncategorized, .category, .tagAll, .untagged, .tag: true
+        case .uncategorized, .category, .untagged, .tag: true
         default: false
         }
     }
 
     private var canBeRemoved: Bool {
         switch selection {
-        case .categoryAll, .category, .tagAll, .tag, .tracker: true
+        case .uncategorized, .category, .untagged, .tag, .tracker: true
         default: false
         }
     }
@@ -47,7 +47,7 @@ struct SidebarMenu: View {
     @ViewBuilder
     private var changes: some View {
         switch selection {
-        case .categoryAll, .uncategorized:
+        case .uncategorized:
             Button("New Category…", systemImage: "folder.badge.plus") { model.ask(.newCategory(for: [])) }
         case .category(let name):
             if nestsCategories { Button("New Subcategory…", systemImage: "folder.badge.plus") { model.ask(.newSubcategory(of: name)) } }
@@ -56,7 +56,7 @@ struct SidebarMenu: View {
             if model.categoryPath(name) != nil {
                 Button("Clear Save Path", systemImage: "folder.badge.minus") { model.setCategoryPath(name, path: "") }
             }
-        case .tagAll, .untagged, .tag:
+        case .untagged, .tag:
             Button("New Tag…", systemImage: "tag") { model.ask(.newTag) }
         default: EmptyView()
         }
@@ -65,11 +65,11 @@ struct SidebarMenu: View {
     @ViewBuilder
     private var removal: some View {
         switch selection {
-        case .categoryAll:
+        case .uncategorized:
             Button("Remove Unused Categories", systemImage: "folder.badge.minus", role: .destructive) { model.deleteUnusedCategories() }
         case .category(let name):
             Button("Remove Category", systemImage: "folder.badge.minus", role: .destructive) { model.deleteCategory(name) }
-        case .tagAll:
+        case .untagged:
             Button("Remove Unused Tags", systemImage: "tag.slash", role: .destructive) { model.deleteUnusedTags() }
         case .tag(let name):
             Button("Remove Tag", systemImage: "tag.slash", role: .destructive) { model.deleteTag(name) }

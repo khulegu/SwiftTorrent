@@ -3,13 +3,10 @@ import Foundation
 /// A row of the sidebar.
 enum SidebarSelection: Hashable {
     case status(StatusFilter)
-    case categoryAll
     case uncategorized
     case category(String)
-    case tagAll
     case untagged
     case tag(String)
-    case trackerAll
     case trackerless
     case trackerError
     case tracker(String)
@@ -23,16 +20,15 @@ enum SidebarSelection: Hashable {
         switch self {
         case .search, .rss: .page
         case .status: .status
-        case .categoryAll, .uncategorized, .category: .category
-        case .tagAll, .untagged, .tag: .tag
-        case .trackerAll, .trackerless, .trackerError, .tracker: .tracker
+        case .uncategorized, .category: .category
+        case .untagged, .tag: .tag
+        case .trackerless, .trackerError, .tracker: .tracker
         }
     }
 
     var title: String {
         switch self {
         case .status(let filter): filter.label
-        case .categoryAll, .tagAll, .trackerAll: "All"
         case .uncategorized: "Uncategorized"
         case .untagged: "Untagged"
         case .trackerless: "Without Trackers"
@@ -45,29 +41,31 @@ enum SidebarSelection: Hashable {
 }
 
 /// What the sidebar shows. As in qBittorrent, every section keeps its own choice and a torrent has
-/// to fit all of them, so "Stalled" and "Movies" can be on together.
+/// to fit all of them, so "Stalled" and "Movies" can be on together. A section without a choice
+/// hides nothing.
 struct SidebarState: Equatable {
     /// Search or RSS, while one of them fills the window. The filters are kept for the way back.
     private(set) var page: SidebarSelection?
     private(set) var status = SidebarSelection.status(.all)
-    private(set) var category = SidebarSelection.categoryAll
-    private(set) var tag = SidebarSelection.tagAll
-    private(set) var tracker = SidebarSelection.trackerAll
+    private(set) var category: SidebarSelection?
+    private(set) var tag: SidebarSelection?
+    private(set) var tracker: SidebarSelection?
     /// The section the arrow keys move in.
     private var lastGroup = SidebarSelection.Group.status
 
-    var filters: [SidebarSelection] { [status, category, tag, tracker] }
-    /// The highlighted rows.
-    var rows: Set<SidebarSelection> { page.map { [$0] } ?? Set(filters) }
-    /// The filters that hide something.
-    var active: [SidebarSelection] { filters.filter { ![.status(.all), .categoryAll, .tagAll, .trackerAll].contains($0) } }
+    /// The filters that are on.
+    var active: [SidebarSelection] { [status == .status(.all) ? nil : status, category, tag, tracker].compactMap { $0 } }
+    /// The highlighted rows. "All" is only one of them when nothing is hidden.
+    var rows: Set<SidebarSelection> { page.map { [$0] } ?? (active.isEmpty ? [status] : Set(active)) }
 
     var title: String {
         if let page { return page.title }
         return active.isEmpty ? "All Torrents" : active.map(\.title).joined(separator: ", ")
     }
 
+    /// Every filter goes with "All".
     mutating func choose(_ row: SidebarSelection) {
+        if row == .status(.all) { return showAll() }
         lastGroup = row.group
         page = nil
         switch row.group {
@@ -79,13 +77,14 @@ struct SidebarState: Equatable {
         }
     }
 
-    /// Sets the row's section back to All, if that row is the chosen one.
+    /// Takes the row's filter off, if that row is the chosen one.
     mutating func clear(_ row: SidebarSelection) {
         if row == status { status = .status(.all) }
-        if row == category { category = .categoryAll }
-        if row == tag { tag = .tagAll }
-        if row == tracker { tracker = .trackerAll }
+        if row == category { category = nil }
+        if row == tag { tag = nil }
+        if row == tracker { tracker = nil }
         if row == page { page = nil }
+        if row.group == lastGroup { lastGroup = active.last?.group ?? .status }
     }
 
     mutating func showAll() { self = SidebarState() }
@@ -94,11 +93,14 @@ struct SidebarState: Equatable {
     /// - Parameter order: every row of the sidebar, from top to bottom.
     mutating func move(by step: Int, in order: [SidebarSelection]) {
         let group = order.filter { $0.group == lastGroup }
-        guard let index = group.firstIndex(where: rows.contains) else { return }
+        let chosen = [page, status, category, tag, tracker].compactMap { $0 }.first { $0.group == lastGroup }
+        guard let index = group.firstIndex(where: { $0 == chosen }) else { return }
         if group.indices.contains(index + step) {
             choose(group[index + step])
         } else if lastGroup == .page, step > 0 {
-            choose(status)
+            // Back to the list, with the filters it had.
+            page = nil
+            lastGroup = .status
         }
     }
 

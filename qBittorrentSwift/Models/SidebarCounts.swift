@@ -3,7 +3,6 @@ import Foundation
 /// How many torrents every row of the sidebar has, counted in one go. Compared with the last ones,
 /// so that the sidebar is only drawn again when a number changes.
 struct SidebarCounts: Equatable {
-    private var all = 0
     private var statuses: [StatusFilter: Int] = [:]
     private var categories: [String: Int] = [:]
     private var tags: [String: Int] = [:]
@@ -13,7 +12,6 @@ struct SidebarCounts: Equatable {
     init() {}
 
     init(_ torrents: [Torrent], nestsCategories: Bool) {
-        all = torrents.count
         for filter in StatusFilter.allCases { statuses[filter] = torrents.count(where: filter.matches) }
         for torrent in torrents {
             if torrent.category.isEmpty { uncategorized += 1 } else { categories[torrent.category, default: 0] += 1 }
@@ -46,7 +44,6 @@ struct SidebarCounts: Equatable {
     subscript(row: SidebarSelection) -> Int {
         switch row {
         case .status(let filter): statuses[filter] ?? 0
-        case .categoryAll, .tagAll, .trackerAll: all
         case .uncategorized: uncategorized
         case .category(let name): categories[name] ?? 0
         case .untagged: untagged

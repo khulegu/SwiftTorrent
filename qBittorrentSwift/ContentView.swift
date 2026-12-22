@@ -18,8 +18,7 @@ struct ContentView: View {
                 StatusBarView()
             }
             .modifier(QuickFind())
-            .navigationTitle(model.sidebar.title)
-            .navigationSubtitle(model.remote?.server.displayName ?? "")
+            .modifier(ListTitle())
         }
         .toolbar(id: "main") { MainToolbar(model: model) }
         .searchable(text: $model.searchText, isPresented: $model.isSearching, placement: .toolbar, prompt: "Find")
@@ -34,6 +33,17 @@ struct ContentView: View {
             if environment["QBT_OPEN_SETTINGS"] != nil { Task { openSettings() } }
             if let file = environment["QBT_ADD_FILE"] { model.open([URL(fileURLWithPath: file)]) }
         }
+    }
+}
+
+/// "Movies", and below it "19 torrents, 2 downloading". Apart, because the numbers change often.
+private struct ListTitle: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .navigationTitle(model.sidebar.title)
+            .navigationSubtitle([model.remote?.server.displayName, model.listFacts].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ": "))
     }
 }
 

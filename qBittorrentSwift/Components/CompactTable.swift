@@ -1,8 +1,8 @@
 import SwiftUI
 
 extension View {
-    /// Packs a table as closely as qBittorrent does: low rows, narrow gaps between the columns, and
-    /// no empty strip around the rows. SwiftUI has no settings for these.
+    /// Packs a table as closely as qBittorrent does: low rows, narrow gaps between the columns, quiet
+    /// titles, and no empty strip around the rows. SwiftUI has no settings for these.
     ///
     /// Use it with the `bordered` table style. SwiftUI sets the style again at every resize, and the
     /// margins of `inset` would make the columns jump.
@@ -57,6 +57,7 @@ private struct CompactTable: NSViewRepresentable {
             if table.intercellSpacing != gaps { table.intercellSpacing = gaps }
             if table.usesAutomaticRowHeights { table.usesAutomaticRowHeights = false }
             if table.rowHeight != rowHeight { table.rowHeight = rowHeight }
+            if let header = table.headerView, !(header is QuietHeader) { table.headerView = QuietHeader(frame: header.frame) }
             if let scroll = table.enclosingScrollView, scroll.borderType != .noBorder { scroll.borderType = .noBorder }
             fit(table)
         }
