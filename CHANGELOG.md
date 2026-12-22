@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+## 1.1.0 (2026-12-22)
+
 - A Mac app in look and feel: toolbar, menus, settings, blue theme, compact tables, the qb icon.
 - Each sidebar section keeps its own filter, so you can see Stalled + Movies.
 - A menu bar panel, with speeds you can set up, and speeds on the Dock icon.
