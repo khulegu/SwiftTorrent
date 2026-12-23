@@ -247,6 +247,8 @@ typedef NS_ENUM(NSInteger, LTRemovedFiles) { LTRemovedFilesKeep, LTRemovedFilesT
 - (void)removeTrackers:(NSString *)infoHash urls:(NSArray<NSString *> *)urls;
 
 // Connected peers for one torrent — fetched on demand for the selected torrent only.
+/// What libtorrent has to tell, without the state of every torrent. Not on the main thread.
+- (void)readAlerts;
 - (NSArray<LTPeerInfo *> *)peersFor:(NSString *)infoHash;
 - (LTTorrentDetail *)detailFor:(NSString *)infoHash;
 

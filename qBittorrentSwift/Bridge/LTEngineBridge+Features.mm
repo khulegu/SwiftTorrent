@@ -220,29 +220,12 @@ long readBinaryList(std::istream &in, lt::ip_filter &filter) {
 }
 
 - (NSArray<LTFileInfo *> *)filesFor:(NSString *)infoHash {
-    NSMutableArray<LTFileInfo *> *files = [NSMutableArray array];
     try {
         lt::torrent_handle h = [self handleFor:infoHash];
         std::shared_ptr<const lt::torrent_info> ti = h.is_valid() ? h.torrent_file() : nullptr;
-        if (!ti) return files;
-        std::vector<std::int64_t> progress;
-        h.file_progress(progress);
-        std::vector<lt::download_priority_t> const priorities = h.get_file_priorities();
-        lt::file_storage const &fs = ti->files();
-        for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
-            int const index = static_cast<int>(i);
-            LTFileInfo *file = [LTFileInfo new];
-            NSString *path = LTString(fs.file_path(i));
-            NSString *suffix = LTString(kIncompleteSuffix);
-            file.path = [path hasSuffix:suffix] ? [path substringToIndex:path.length - suffix.length] : path;
-            file.size = fs.file_size(i);
-            file.isPadding = fs.pad_file_at(i);
-            file.progress = file.size > 0 && index < (int)progress.size() ? (double)progress[index] / (double)file.size : 0;
-            file.priority = index < (int)priorities.size() ? static_cast<int>(priorities[index]) : 4;
-            [files addObject:file];
-        }
+        if (ti) return [self filesOf:h info:*ti];
     } catch (...) { LTLogException(_cmd); }
-    return files;
+    return @[];
 }
 
 // MARK: Metadata for the Add dialog
