@@ -61,7 +61,7 @@ private struct MainPane: View {
         case .search: aboveStatusBar(SearchView())
         default:
             BottomPane(isOpen: $model.isDetailPaneUp, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
-                // The list goes on under the glass, and its last line can be scrolled above it.
+                // The list goes on under the blur, and its last line can be scrolled above it.
                 .safeAreaInset(edge: .bottom, spacing: 0) { StatusBarView() }
         }
     }

@@ -15,17 +15,6 @@ struct FloatingCapsule: ViewModifier {
     }
 }
 
-/// A strip along the bottom of the window.
-struct GlassStrip: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .rect)
-        } else {
-            content.background(.bar).overlay(alignment: .top) { Divider() }
-        }
-    }
-}
-
 /// A round button on a picture. Slightly dark, so that the white sign is clear on a light picture too.
 struct PictureButtonGlass: ViewModifier {
     func body(content: Content) -> some View {
