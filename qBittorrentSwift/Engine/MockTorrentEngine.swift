@@ -12,6 +12,7 @@ final class MockTorrentEngine: TorrentEngine {
 
     /// Name and folder of the categories that were made here.
     private var categories: [String: String] = [:]
+    private var tags: Set<String> = []
 
     init() {
         let data = MockData.make()
@@ -91,6 +92,13 @@ final class MockTorrentEngine: TorrentEngine {
     func deleteCategory(_ name: String) {
         categories[name] = nil
         for index in torrents.indices where torrents[index].category == name { torrents[index].category = "" }
+        onChange?()
+    }
+    func allTagNames() -> [String] { Array(tags) }
+    func createTag(_ name: String) { tags.insert(name); onChange?() }
+    func deleteTag(_ name: String) {
+        tags.remove(name)
+        for index in torrents.indices { torrents[index].tags.removeAll { $0 == name } }
         onChange?()
     }
     func setTags(_ id: Torrent.ID, tags: [String]) { update(id) { $0.tags = tags } }

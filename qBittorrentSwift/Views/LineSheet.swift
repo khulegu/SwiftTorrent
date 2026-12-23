@@ -133,6 +133,8 @@ struct TextPrompts: ViewModifier {
             LineSheet("Add a tag", torrents: torrents(ids), example: "For example 4K", button: "Add") { model.toggleTag($0, on: ids, enabled: true) }
         case .newTag:
             LineSheet("New tag", example: "For example 4K", button: "Create") { model.createTag($0) }
+        case .renameTag(let name):
+            LineSheet("Rename \u{201C}\(name)\u{201D}", text: start, note: "All its torrents get the new name.", button: "Rename") { model.renameTag(name, to: $0) }
         case .comment(let id):
             LineSheet("Comment", text: start, torrents: torrents([id]), field: "Comment", isList: true, mayBeEmpty: true, button: "Save") { model.engine.setComment(id, $0) }
         case .addTracker(let id):

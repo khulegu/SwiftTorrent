@@ -29,6 +29,8 @@ private struct SidebarList: View {
     /// The feeds and their rules belong to this Mac.
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
+    /// Without tags there is only the title, with the button to make one. A chosen tag can disappear,
+    /// on a server for example. Then the rows stay, to choose another.
     private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != nil }
     private var showsTrackers: Bool { !model.counts.trackerHosts.isEmpty || model.sidebar.tracker != nil }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
@@ -86,9 +88,8 @@ private struct SidebarList: View {
                 AddingHeader(title: "Categories", help: "New Category…") { model.ask(.newCategory(for: [])) }
             }
 
-            // A chosen tag can disappear, on a server for example. Its section stays, to choose another.
-            if showsTags {
-                Section(isExpanded: $isTagsExpanded) {
+            Section(isExpanded: $isTagsExpanded) {
+                if showsTags {
                     row("tag.slash", "Untagged", .untagged)
                     ForEach(model.tagNames, id: \.self) { tag in
                         SidebarRow(symbol: "tag", label: tag)
@@ -100,9 +101,9 @@ private struct SidebarList: View {
                             }
                             .contextMenu { SidebarMenu(model: model, selection: .tag(tag)).labelStyle(.titleAndIcon) }
                     }
-                } header: {
-                    AddingHeader(title: "Tags", help: "New Tag…") { model.ask(.newTag) }
                 }
+            } header: {
+                AddingHeader(title: "Tags", help: "New Tag…", isAlwaysShown: !showsTags) { model.ask(.newTag) }
             }
 
             if showsTrackers {
@@ -235,10 +236,11 @@ private struct SidebarList: View {
 private struct AddingHeader: View {
     let title: String
     let help: String
+    var isAlwaysShown = false
     let add: () -> Void
 
     var body: some View {
-        HoverHeader(title: title) {
+        HoverHeader(title: title, isAlwaysShown: isAlwaysShown) {
             Button(help, systemImage: "plus", action: add).labelStyle(.iconOnly).help(help)
         }
     }

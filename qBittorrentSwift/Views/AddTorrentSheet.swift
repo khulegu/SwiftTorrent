@@ -154,6 +154,8 @@ struct AddTorrentSheet: View {
 
     // MARK: - Options
 
+    private var typedTags: [String] { tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }
+
     private var options: some View {
         Form {
             FolderRow(title: "Save to", path: $savePath, isTyped: remote != nil).disabled(!manualMode)
@@ -168,7 +170,21 @@ struct AddTorrentSheet: View {
             .fixedSize()
             if addingNewCategory { TextField("New category", text: $category, prompt: Text("For example Movies")) }
             if remote == nil { Toggle("Use it for new torrents too", isOn: $setDefaultCategory) }
-            TextField("Tags", text: $tagsText, prompt: Text("Separate with commas"))
+            LabeledContent("Tags") {
+                HStack(spacing: 6) {
+                    TextField("Tags", text: $tagsText, prompt: Text("Separate with commas")).labelsHidden()
+                    if !model.tagNames.isEmpty {
+                        Menu("Choose Tags", systemImage: "tag") {
+                            ForEach(model.tagNames, id: \.self) { tag in
+                                Toggle(tag, isOn: Binding(get: { typedTags.contains(tag) }, set: { isOn in
+                                    tagsText = (isOn ? typedTags + [tag] : typedTags.filter { $0 != tag }).joined(separator: ", ")
+                                }))
+                            }
+                        }
+                        .labelStyle(.iconOnly).fixedSize()
+                    }
+                }
+            }
             TextField("Name", text: $torrentName, prompt: Text("As in the torrent"))
             Picker("Folder layout", selection: $contentLayout) {
                 ForEach(TorrentContentLayout.allCases) { Text($0.label).tag($0) }
@@ -345,7 +361,7 @@ struct AddTorrentSheet: View {
         options.stopCondition = startTorrent ? stopCondition : .none
         options.name = torrentName.trimmingCharacters(in: .whitespaces)
         options.category = category.trimmingCharacters(in: .whitespaces)
-        options.tags = tagsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        options.tags = typedTags
         if let all = inspection?.files, !all.isEmpty {
             options.filePriorities = all.map { deselected.contains($0.id) ? 0 : 4 }
         }

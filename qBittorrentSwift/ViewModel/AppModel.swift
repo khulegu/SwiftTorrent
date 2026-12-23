@@ -27,6 +27,7 @@ enum TorrentPrompt: Equatable {
     case comment(Torrent.ID)
     case renameFiles(Torrent.ID)
     case newTag
+    case renameTag(String)
     case newSubcategory(of: String)
     case limits(Set<Torrent.ID>)
     // Folders on a remote server, which can only be typed.
@@ -775,7 +776,7 @@ final class AppModel {
             }
             engine.reloadSettings()
         }
-        engine.importTorrents(entries, categories: library.categories, startRunning: startRunning)
+        engine.importTorrents(entries, categories: library.categories, tags: library.tags, startRunning: startRunning)
         sidebar.showAll()
         showsImport = false
     }
@@ -816,6 +817,7 @@ final class AppModel {
         case .editTracker(_, let url), .editWebSeed(_, let url): url
         case .location(let ids): ids.first.flatMap(torrent)?.finalPath ?? ""
         case .categoryPath(let name): categoryPath(name) ?? ""
+        case .renameTag(let name): name
         default: ""
         }
     }
@@ -908,7 +910,15 @@ final class AppModel {
         sidebar.clear(.tag(name))
         engine.deleteTag(name)
     }
-    func deleteUnusedTags() { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } }.forEach(deleteTag) }
+    /// To a name that is there already: the two become one.
+    func renameTag(_ name: String, to newName: String) {
+        guard newName != name, !newName.isEmpty else { return }
+        engine.createTag(newName)
+        toggleTag(newName, on: torrents(in: .tag(name)), enabled: true)
+        deleteTag(name)
+    }
+    var unusedTags: [String] { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } } }
+    func deleteUnusedTags() { unusedTags.forEach(deleteTag) }
     var unusedCategories: [String] {
         categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }
     }

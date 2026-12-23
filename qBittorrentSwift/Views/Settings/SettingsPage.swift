@@ -21,7 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .servers: "Remote Servers"
         case .interface: "Interface"
         case .downloads: "Downloads"
-        case .categories: "Categories"
+        case .categories: "Categories & Tags"
         case .automation: "Automation"
         case .rss: "RSS"
         case .connection: "Connection"
@@ -101,6 +101,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         ]
         case .categories: [
             ("Categories", ["Add Category…"]),
+            ("Tags", ["Add Tag…"]),
             ("New Torrents", ["Category for new torrents"]),
             ("Automatic Management", ["Categories decide where new torrents go", "Move them when their category changes", "Move them when a folder changes", "Use subcategories"])
         ]

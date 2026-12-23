@@ -4,7 +4,10 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
-- Settings > Categories lists your categories with their icon, folder and number of torrents. Add, edit and remove them
+- Tags are always in the sidebar, with a + to make the first one. Settings > Categories & Tags lists them: add, rename and
+  remove them there. The dialog for a new torrent lets you choose the tags you have, and tags that no torrent uses come
+  along from qBittorrent too.
+- Settings > Categories & Tags lists your categories with their icon, folder and number of torrents. Add, edit and remove them
   there, choose one for new torrents, and let categories decide where torrents go (this was under Downloads).
 - The icons of the categories turn grey like the others when the window isn't in front.
 - Your torrents are in Spotlight: type a name, press Return, and SwiftTorrent opens with it selected. New actions there

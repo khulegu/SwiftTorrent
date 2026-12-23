@@ -373,7 +373,7 @@ protocol TorrentEngine: AnyObject {
     func queueMove(_ id: Torrent.ID, _ move: QueueMove)
 
     /// Takes over torrents from the original qBittorrent.
-    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool)
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool)
 }
 
 /// One file as the engine numbers them.
@@ -439,7 +439,7 @@ extension TorrentEngine {
     func deleteCategory(_ name: String) {}
     func allCategoryNames() -> [String] { [] }
     func queueMove(_ id: Torrent.ID, _ move: QueueMove) {}
-    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool) {}
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {}
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {}
     func renameFile(torrentID: Torrent.ID, fileID: TorrentFile.ID, newName: String) {}
 }

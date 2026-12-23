@@ -32,6 +32,7 @@ struct QBittorrentLibrary {
 
     var entries: [Entry] = []       // in queue order
     var categories: [String: String] = [:]   // name → save path, "" when it has none
+    var tags: [String] = []         // all of them, also those no torrent has
     var settings: [Setting] = []
     /// Files that are there but couldn't be read.
     var unreadable = 0
@@ -88,6 +89,7 @@ struct QBittorrentLibrary {
             for name in ["qBittorrent.ini", "qBittorrent.conf"] where settings.isEmpty {
                 if let text = try? String(contentsOf: config.appending(path: name), encoding: .utf8) {
                     settings = Self.settings(fromINI: text)
+                    tags = Self.tags(fromINI: text)
                 }
             }
         }
@@ -170,8 +172,24 @@ struct QBittorrentLibrary {
         return settings
     }
 
+    static func tags(fromINI text: String) -> [String] {
+        parseList(parseINI(text, unescapes: false)["BitTorrent/Session/Tags"] ?? "").filter { !$0.isEmpty && $0 != "@Invalid()" }
+    }
+
+    /// A list in Qt's INI format: "a, b" are two values, and one with a comma in it has quotes.
+    static func parseList(_ value: String) -> [String] {
+        var parts = [""], isQuoted = false, isEscaped = false
+        for character in value {
+            if character == ",", !isQuoted { parts.append(""); continue }
+            if character == "\"", !isEscaped { isQuoted.toggle() }
+            isEscaped = character == "\\" && !isEscaped
+            parts[parts.count - 1].append(character)
+        }
+        return parts.map { unescape($0.trimmingCharacters(in: .whitespaces)) }
+    }
+
     /// Qt's INI format, with keys as "Section/Sub/Key" the way qBittorrent's code names them.
-    static func parseINI(_ text: String) -> [String: String] {
+    static func parseINI(_ text: String, unescapes: Bool = true) -> [String: String] {
         var result: [String: String] = [:]
         var section = ""
         for line in text.split(whereSeparator: \.isNewline) {
@@ -180,7 +198,8 @@ struct QBittorrentLibrary {
                 section = String(line.dropFirst().dropLast())
             } else if let equals = line.firstIndex(of: "="), !line.hasPrefix(";") {
                 let key = line[..<equals].replacingOccurrences(of: "\\", with: "/")
-                result["\(section)/\(key)"] = unescape(String(line[line.index(after: equals)...]))
+                let value = String(line[line.index(after: equals)...])
+                result["\(section)/\(key)"] = unescapes ? unescape(value) : value
             }
         }
         return result
