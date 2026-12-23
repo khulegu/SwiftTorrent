@@ -16,10 +16,10 @@ struct DetailPanelView: View {
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
             .overlay(alignment: .trailing) {
-                Button("Hide Details", systemImage: "chevron.down") { model.showsDetailPanel = false }
+                Button("Hide Details", systemImage: "chevron.down") { model.isDetailPaneUp = false }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .help("Hide the details (⌥⌘I)")
+                    .help("Hide the details. A click on a torrent opens them again.")
                     .padding(.trailing, 12)
             }
 

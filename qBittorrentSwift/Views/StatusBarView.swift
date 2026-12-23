@@ -19,7 +19,7 @@ struct StatusBarView: View {
                       isAlternative: model.alternativeSpeedLimits)
             SpeedMenu(direction: .upload, speed: model.globalUpSpeed, total: model.globalUpSession,
                       isAlternative: model.alternativeSpeedLimits)
-            if !model.showsDetailPanel, model.sidebar.page == nil { ShowDetailsButton(model: model) }
+            if !model.showsDetails, model.sidebar.page == nil { ShowDetailsButton(model: model) }
         }
         .foregroundStyle(.secondary)
         .font(.callout)
@@ -37,7 +37,7 @@ private struct ShowDetailsButton: View {
 
     var body: some View {
         let hasTorrent = !model.selectionSummary.isEmpty
-        Button("Show Details", systemImage: "rectangle.bottomthird.inset.filled") { model.showsDetailPanel = true }
+        Button("Show Details", systemImage: "rectangle.bottomthird.inset.filled") { model.showsDetails = true }
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .disabled(!hasTorrent)

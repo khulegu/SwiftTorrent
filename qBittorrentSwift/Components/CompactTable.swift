@@ -7,9 +7,10 @@ extension View {
     /// Use it with the `bordered` table style. SwiftUI sets the style again at every resize, and the
     /// margins of `inset` would make the columns jump.
     /// - Parameter growing: the title of the column that gets the room the others leave.
-    func compactTable(growing: String, rowHeight: CGFloat = 20) -> some View {
+    /// - Parameter rowClicked: a plain click on any row, also on one that is selected already.
+    func compactTable(growing: String, rowHeight: CGFloat = 20, rowClicked: (() -> Void)? = nil) -> some View {
         environment(\.defaultMinListRowHeight, rowHeight)
-            .background(CompactTable(rowHeight: rowHeight, growing: growing))
+            .background(CompactTable(rowHeight: rowHeight, growing: growing, rowClicked: rowClicked))
     }
 }
 
@@ -17,18 +18,22 @@ extension View {
 private struct CompactTable: NSViewRepresentable {
     let rowHeight: CGFloat
     let growing: String
+    let rowClicked: (() -> Void)?
 
     func makeNSView(context: Context) -> Finder { Finder() }
 
     func updateNSView(_ view: Finder, context: Context) {
         view.rowHeight = rowHeight
         view.growing = growing
+        view.rowClicked = rowClicked
         view.needsLayout = true
     }
 
     final class Finder: NSView {
         var rowHeight: CGFloat = 20
         var growing = ""
+        var rowClicked: (() -> Void)?
+        private var clicks: Any?
         private weak var table: NSTableView?
         /// The room and the number of columns at the last fit.
         private var fitted: (width: CGFloat, columns: Int)?
@@ -38,6 +43,7 @@ private struct CompactTable: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
+            watchClicks()
             // The table is put in the window after this view.
             DispatchQueue.main.async { [weak self] in self?.pack() }
         }
@@ -45,6 +51,32 @@ private struct CompactTable: NSViewRepresentable {
         override func layout() {
             super.layout()
             pack()
+        }
+
+        /// The selection tells nothing about a click on a row that is selected already.
+        private func watchClicks() {
+            clicks.map(NSEvent.removeMonitor)
+            clicks = nil
+            guard window != nil else { return }
+            clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                MainActor.assumeIsolated { self?.noteClick(event) }
+                return event
+            }
+        }
+
+        private func noteClick(_ event: NSEvent) {
+            guard rowClicked != nil, let table, event.window == window, event.modifierFlags.isDisjoint(with: [.command, .shift, .control]),
+                  RightClickSelection.table(under: event) === table else { return }
+            let row = table.row(at: table.convert(event.locationInWindow, from: nil))
+            guard row >= 0, table.rowView(atRow: row, makeIfNecessary: false)?.isGroupRowStyle != true else { return }
+            // In this mode it runs after the button is up. A row that was dragged away wasn't clicked.
+            let start = NSEvent.mouseLocation
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in
+                MainActor.assumeIsolated {
+                    let end = NSEvent.mouseLocation
+                    if hypot(end.x - start.x, end.y - start.y) < 5 { self?.rowClicked?() }
+                }
+            }
         }
 
         @objc private func pack() {

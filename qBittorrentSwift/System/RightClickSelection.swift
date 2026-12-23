@@ -35,8 +35,7 @@ enum RightClickSelection {
     }
 
     static func select(at event: NSEvent) {
-        guard let window = event.window, let content = window.contentView,
-              let table = table(under: content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)),
+        guard let window = event.window, let table = table(under: event),
               // In a sidebar, a selection changes what the window shows.
               table.effectiveStyle != .sourceList else { return }
         let row = table.row(at: table.convert(event.locationInWindow, from: nil))
@@ -47,8 +46,9 @@ enum RightClickSelection {
         table.selectRowIndexes([row], byExtendingSelection: false)
     }
 
-    private static func table(under view: NSView?) -> NSTableView? {
-        var view = view
+    static func table(under event: NSEvent) -> NSTableView? {
+        guard let content = event.window?.contentView else { return nil }
+        var view = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
         while let current = view {
             if let table = current as? NSTableView { return table }
             view = current.superview

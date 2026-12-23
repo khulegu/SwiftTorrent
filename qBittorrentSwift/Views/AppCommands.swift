@@ -53,7 +53,7 @@ struct AppCommands: Commands {
             Divider()
             GroupChoices(model: model, isMenuBar: true).disabled(style == .posters)
             Divider()
-            Toggle("Show Details", isOn: $model.showsDetailPanel)
+            Toggle("Show Details", isOn: $model.showsDetails)
                 .keyboardShortcut("i", modifiers: [.command, .option])
             Picker("Details", selection: $model.selectedDetailTab) {
                 ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { index, tab in
@@ -61,7 +61,7 @@ struct AppCommands: Commands {
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control])   // ⌘1 and so on are the servers
                 }
             }
-            .disabled(!model.showsDetailPanel)
+            .disabled(!model.showsDetails)
             Divider()
         }
 
