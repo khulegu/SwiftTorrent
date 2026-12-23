@@ -115,7 +115,12 @@ extension LibTorrentEngine {
     // MARK: Metadata before adding
 
     func startMetadataFetch(_ magnet: String) { bridge.startMetadataFetch(magnet) }
-    func metadataFile(for infoHash: String) -> String? { bridge.metadataFile(for: infoHash) }
+    func metadataFile(for infoHash: String) -> String? {
+        if let file = bridge.metadataFile(for: infoHash) { return file }
+        // The list may have arrived already, and the next poll would be the first to notice.
+        readAlerts()
+        return nil
+    }
     func cancelMetadataFetch(_ infoHash: String) { bridge.cancelMetadataFetch(infoHash) }
 
     func setSessionPaused(_ paused: Bool) { bridge.setSessionPaused(paused) }

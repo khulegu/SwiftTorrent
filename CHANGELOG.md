@@ -13,6 +13,10 @@ What changed for the people who use the app, newest first.
   File > Import from qBittorrent brings them too, also when there are no new torrents.
 - The files, peers and pieces of a torrent are there as soon as you click it. Starting, stopping, choosing files, limits
   and other changes show right away too. Before, all of this could take up to a second.
+- Opening several torrent files at once from Finder adds all of them, with your usual settings. Before, only the first one
+  arrived and the others were lost.
+- With a remote server, the files of a torrent show first, without waiting for the slower parts. In the dialog for a magnet
+  link, the files show sooner too.
 - With 50 torrents or more, the speed limits of the selected torrent no longer show as unlimited.
 - Hide the details with the arrow at their top right, or drag them all the way down. A click on a torrent opens them
   again, as high as before. The button at the bottom right of the window does too, and so does dragging up from the bottom

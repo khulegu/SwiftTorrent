@@ -331,7 +331,7 @@ struct AddTorrentSheet: View {
                 leaveOutExcludedFiles()
                 return
             }
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .milliseconds(100))
         }
     }
 

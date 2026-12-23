@@ -13,6 +13,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) { Updates.shared.start() }
 
+    /// Of several files opened at once, SwiftUI gives the first to `onOpenURL` and the rest only to this.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        if Setup.shared.isNeeded { urls.forEach(Setup.shared.open) } else { Servers.shared.current.openTogether(urls) }
+    }
+
     /// Transfers go on without a window, so closing it must not quit.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 

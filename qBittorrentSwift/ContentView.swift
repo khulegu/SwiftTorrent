@@ -27,7 +27,7 @@ struct ContentView: View {
             ForEach(FilterField.allCases) { Text($0.rawValue).tag($0) }
         }
         .onPasteCommand(of: [UTType.plainText, UTType.url]) { _ in model.paste() }
-        .onOpenURL { if Setup.shared.isNeeded { Setup.shared.open($0) } else { model.open([$0]) } }
+        .onOpenURL { if Setup.shared.isNeeded { Setup.shared.open($0) } else { model.openTogether([$0]) } }
         // Before macOS 15; later ones use OpenTorrentIntent.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }

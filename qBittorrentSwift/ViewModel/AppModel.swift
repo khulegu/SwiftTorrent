@@ -107,6 +107,7 @@ final class AppModel {
     }
     @ObservationIgnored private var detailsShown: Torrent.ID?
     @ObservationIgnored private var isLoadingDetails = false
+    @ObservationIgnored private var openedTogether: [URL] = []
     var sidebar = SidebarState() {
         didSet { listChanged() }
     }
@@ -436,9 +437,12 @@ final class AppModel {
     }
 
     /// The engine's next poll can be a second away, and the list of files would be empty until then.
-    /// One at a time, for who runs through the list with the arrow keys. A server is asked by its own engine.
     private func loadDetails() {
-        guard let id = detailsShown, !isLoadingDetails, !isRemote else { return }
+        guard let id = detailsShown else { return }
+        // A server can be slow, so there the next torrent stops the one before.
+        if isRemote { return engine.loadDetails(id) { [weak self] in self?.showTorrents() } }
+        // Here one at a time, for who runs through the list with the arrow keys.
+        guard !isLoadingDetails else { return }
         isLoadingDetails = true
         engine.loadDetails(id) { [weak self] in
             guard let self else { return }
@@ -639,6 +643,18 @@ final class AppModel {
             open(url.isFileURL ? url.path : url.absoluteString, isFile: url.isFileURL, options: askFirst ? nil : addDefaults)
         }
         return !usable.isEmpty
+    }
+
+    /// Files opened at once in Finder come in two parts. Together they are several, so without a dialog.
+    func openTogether(_ urls: [URL]) {
+        let isWaiting = !openedTogether.isEmpty
+        openedTogether += urls
+        guard !isWaiting else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+            let urls = openedTogether
+            openedTogether = []
+            open(urls)
+        }
     }
 
     /// Adds without a dialog: for the rules, the search and the web interface.

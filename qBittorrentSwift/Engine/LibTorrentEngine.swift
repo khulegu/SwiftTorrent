@@ -201,6 +201,8 @@ final class LibTorrentEngine: TorrentEngine {
         }
     }
 
+    func readAlerts() { pollQueue.async { [bridge] in bridge.readAlerts() } }
+
     /// Something for libtorrent to do with one torrent.
     func command(_ id: Torrent.ID, _ body: (String) -> Void) {
         guard let hash = hash(for: id) else { return }

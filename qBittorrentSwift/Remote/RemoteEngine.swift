@@ -56,6 +56,7 @@ final class RemoteEngine: TorrentEngine {
     }
     private var focus: String?
     private var details: [String: Details] = [:]
+    private var detailsTask: Task<Void, Never>?
 
     private var loop: Task<Void, Never>?
     private var nap: Task<Void, Never>?
@@ -115,6 +116,7 @@ final class RemoteEngine: TorrentEngine {
 
     func stop() {
         loop?.cancel()
+        detailsTask?.cancel()
         nap?.cancel()
         metadataTasks.values.forEach { $0.cancel() }
         onChange = nil
@@ -395,12 +397,16 @@ final class RemoteEngine: TorrentEngine {
         async let availability = supports(2, 15, 1) ? client.array("torrents/pieceAvailability", query) : []
 
         var new = details[hash] ?? Details()
-        new.properties = try await properties
-        new.trackers = try await trackers.compactMap { $0 as? [String: Any] }.map(tracker)
-        new.peers = (try await peers["peers"] as? [String: [String: Any]] ?? [:]).sorted { $0.key < $1.key }.map { peer($0.key, $0.value) }
-        // Spaces come decoded, but the server only takes the address back when it is encoded.
-        new.webSeeds = try await webSeeds.compactMap { ($0 as? [String: Any])?["url"] as? String }
-            .map { $0.addingPercentEncoding(withAllowedCharacters: Self.addressCharacters) ?? $0 }
+        /// The first time, each part shows when it is there. Later they all change in one step.
+        let isFirst = details[hash] == nil
+        func show(_ part: Details) {
+            guard byHash[hash] != nil, !Task.isCancelled else { return }
+            details[hash] = part
+            // Only the torrent on screen keeps its details; the rest would get old.
+            details = details.filter { $0.key == hash || $0.key == focus }
+            rebuild(hash)
+            publish()
+        }
         new.files = try await files.compactMap { $0 as? [String: Any] }.enumerated().map { position, file in
             FileTree.Entry(index: file["index"] == nil ? position : Int(number(file["index"])),
                            path: text(file["name"]).replacingOccurrences(of: "\\", with: "/"), size: number(file["size"]),
@@ -409,15 +415,18 @@ final class RemoteEngine: TorrentEngine {
                            availability: max(0, (file["availability"] as? NSNumber)?.doubleValue ?? 0))
         }
         new.tree.update(new.files)
+        if isFirst { show(new); onChange?() }
+        new.properties = try await properties
+        if isFirst { show(new); onChange?() }
+        new.trackers = try await trackers.compactMap { $0 as? [String: Any] }.map(tracker)
+        new.peers = (try await peers["peers"] as? [String: [String: Any]] ?? [:]).sorted { $0.key < $1.key }.map { peer($0.key, $0.value) }
+        // Spaces come decoded, but the server only takes the address back when it is encoded.
+        new.webSeeds = try await webSeeds.compactMap { ($0 as? [String: Any])?["url"] as? String }
+            .map { $0.addingPercentEncoding(withAllowedCharacters: Self.addressCharacters) ?? $0 }
         // Here 1 means "being downloaded" and 2 "there"; in PieceMap it is the other way round.
         let pieces = Data(try await states.map { [0, 2, 1, 0][min(max(Int(number($0)), 0), 3)] })
         new.pieces = PieceMap(states: pieces, peers: Data(try await availability.map { UInt8(clamping: number($0)) }))
-        guard byHash[hash] != nil else { return }
-        details[hash] = new
-        // Only the torrent on screen keeps its details; the rest would get old.
-        details = details.filter { $0.key == hash || $0.key == focus }
-        rebuild(hash)
-        publish()
+        show(new)
     }
 
     private func tracker(_ raw: [String: Any]) -> TrackerInfo {
@@ -463,12 +472,12 @@ final class RemoteEngine: TorrentEngine {
         let hash = id.flatMap { hashes[$0] }
         guard hash != focus else { return }
         focus = hash
-        if hash != nil { refreshSoon() }
     }
 
     func loadDetails(_ id: Torrent.ID, completion: @escaping () -> Void) {
         guard let hash = hashes[id] else { return completion() }
-        Task { @MainActor in
+        detailsTask?.cancel()
+        detailsTask = Task { @MainActor in
             try? await loadDetails(hash)
             onChange?()
             completion()

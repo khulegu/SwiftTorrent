@@ -408,6 +408,10 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     [self trashClosedFiles];
 }
 
+- (void)readAlerts {
+    try { [self drainAlerts]; } catch (...) { logBridgeException(_cmd); }
+}
+
 - (void)handleAlerts {
     std::lock_guard<std::mutex> guard(_alertLock);
     std::vector<lt::alert *> alerts;
