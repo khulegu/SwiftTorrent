@@ -8,6 +8,8 @@ What changed for the people who use the app, newest first.
   Category, Move To, Remove, and a cross to select none.
 - The status bar is glass, and the list and the details go on under it.
 - In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
+- The search field only filters the list, with nothing under it. It shows its shortcut, ⌘F, and the line under the title
+  says what you search for: Searching for “rick”, 1 torrent.
 - In a narrow window the list opens at the names. Before, it could open at its right end, with the names cut off.
 - The empty RSS and Search pages have their buttons at the top, not in the middle.
 - The About window is small and calm now. A click on the version copies it, for a bug report. The licenses have their own
@@ -59,8 +61,6 @@ What changed for the people who use the app, newest first.
   who already use the app.
 - A new icon: a white cloud on blue, with its tail in the wind. It is in the menu bar too.
 - Torrent files and unfinished downloads have the same cloud in Finder. An unfinished one has a progress bar on it.
-- The search field (⌘F) also goes to a status, category, tag, tracker or torrent, and runs commands: type "mov" and
-  press Return. The list still filters as you type; Escape closes the answers and keeps the filter.
 - A shorter sidebar: five statuses to start with, and the rest under More. Point at Status and click Edit to choose
   your own. Errored comes by itself, in red, when there is one.
 - One "All" in the sidebar, at the top. No choice under Categories, Tags or Trackers means all of them. Click a chosen

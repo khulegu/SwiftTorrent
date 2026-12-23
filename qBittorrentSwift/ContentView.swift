@@ -14,7 +14,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
             MainPane()
-            .modifier(QuickFind())
+            .background(SearchFieldHint(isEmpty: model.searchText.isEmpty))
             .modifier(ListTitle())
         }
         .toolbar(id: "main") { MainToolbar(model: model) }
@@ -38,7 +38,7 @@ struct ContentView: View {
     }
 }
 
-/// "Movies", and below it "19 torrents, 2 downloading". Apart, because the numbers change often.
+/// "Movies", and below it "19 torrents, 2 downloading", or "Searching for “rick”, 1 torrent". Apart, because the numbers change often.
 private struct ListTitle: ViewModifier {
     @Environment(AppModel.self) private var model
 

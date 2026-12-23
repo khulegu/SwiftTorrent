@@ -117,10 +117,6 @@ final class AppModel {
         didSet { listChanged() }
     }
     var isSearching = false
-    /// The search field shows its answers (see QuickFind).
-    var isFinding = false {
-        didSet { if isFinding != oldValue { listChanged() } }
-    }
     var fileFilterText = ""
     var filterField: FilterField = .name {
         didSet { listChanged() }
@@ -174,7 +170,7 @@ final class AppModel {
     /// The torrents the list shows, in its order, and the same ones in groups. Worked out once for
     /// every change and not each time a view asks: with thousands of torrents that is slow.
     private(set) var filteredTorrents: [Torrent] = []
-    /// "19 torrents, 2 downloading", for under the title.
+    /// "19 torrents, 2 downloading", for under the title. During a search it begins with "Searching for".
     private(set) var listFacts = ""
     private(set) var torrentGroups: [TorrentGroup] = []
     @ObservationIgnored private var sortedTorrents: [Torrent] = []
@@ -184,9 +180,6 @@ final class AppModel {
     private(set) var slowUntil = UserDefaults.standard.object(forKey: "altSpeedUntil") as? Date {
         didSet { UserDefaults.standard.set(slowUntil, forKey: "altSpeedUntil") }
     }
-
-    /// Goes up when the search field gives the keyboard to the posters. The list gets it from AppKit.
-    var listFocusCount = 0
 
     /// What Quick Look shows, and all it can go through.
     var previewed: URL?
@@ -420,8 +413,9 @@ final class AppModel {
     }
 
     private func facts(of torrents: [Torrent]) -> String {
-        guard !torrents.isEmpty else { return "" }
         let count = torrents.count == 1 ? "1 torrent" : "\(torrents.count.formatted()) torrents"
+        if !searchText.isEmpty, sidebar.page == nil { return "Searching for \u{201C}\(searchText)\u{201D}, \(count)" }
+        guard !torrents.isEmpty else { return "" }
         let moving = torrents.count { $0.state == .downloading }
         return moving > 0 ? "\(count), \(moving.formatted()) downloading" : count
     }
@@ -480,14 +474,9 @@ final class AppModel {
 
     /// Describes the torrents a command should act on. Only the ones on screen count: a row
     /// hidden by the sidebar, the search or a closed group must not be removed by a command given to the list.
-    func summary(of ids: Set<Torrent.ID>) -> SelectionSummary { summary(of: ids, in: listedTorrents) }
-
-    /// The selected torrents, also those that the text in the search field hides.
-    var summaryWithoutSearch: SelectionSummary { summary(of: selection, in: showsGroups ? open(grouping.groups(of: sidebarTorrents)) : sidebarTorrents) }
-
-    private func summary(of ids: Set<Torrent.ID>, in listed: @autoclosure () -> [Torrent]) -> SelectionSummary {
+    func summary(of ids: Set<Torrent.ID>) -> SelectionSummary {
         guard !ids.isEmpty else { return SelectionSummary() }
-        let visible = listed().filter { ids.contains($0.id) }
+        let visible = listedTorrents.filter { ids.contains($0.id) }
         guard let primary = visible.first else { return SelectionSummary() }
         return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
                                 size: visible.reduce(0) { $0 + $1.selectedSize }, category: primary.category, tags: primary.tags,
@@ -536,9 +525,7 @@ final class AppModel {
         let torrents = sidebarTorrents
         guard !searchText.isEmpty else { return torrents }
         let matchesText = textMatcher()
-        let found = torrents.filter { matchesSearch($0, matchesText) }
-        // The text may be the name of a filter or a command. The list isn't empty behind those answers.
-        return found.isEmpty && isFinding ? torrents : found
+        return torrents.filter { matchesSearch($0, matchesText) }
     }
 
     private var sidebarTorrents: [Torrent] {
@@ -557,13 +544,16 @@ final class AppModel {
         }
     }
 
+    /// Every character keeps its place.
+    nonisolated private static func plain(_ text: String) -> String { String(text.map { "._-".contains($0) ? " " : $0 }) }
+
     private func textMatcher() -> (String) -> Bool {
         let text = searchText
         guard filtersWithRegex else {
-            // "rick and" also finds "Rick.and.Morty", as in the answers of the search field.
-            let words = text.contains(" ") ? QuickFindAnswers.plain(text.trimmingCharacters(in: .whitespaces)) : nil
+            // "rick and" also finds "Rick.and.Morty".
+            let words = text.contains(" ") ? Self.plain(text.trimmingCharacters(in: .whitespaces)) : nil
             return { name in
-                name.localizedCaseInsensitiveContains(text) || words.map { QuickFindAnswers.plain(name).localizedCaseInsensitiveContains($0) } == true
+                name.localizedCaseInsensitiveContains(text) || words.map { Self.plain(name).localizedCaseInsensitiveContains($0) } == true
             }
         }
         // Half-typed expressions are often invalid. They match nothing rather than everything.

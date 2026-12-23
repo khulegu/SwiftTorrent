@@ -2,17 +2,6 @@ import SwiftUI
 
 // Liquid Glass where there is any, only for controls that float over the list. Before macOS 26 they get the older blur.
 
-/// The answers of the search field.
-struct FloatingPanel: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .rect(cornerRadius: 16))
-        } else {
-            content.background(.regularMaterial, in: .rect(cornerRadius: 12)).shadow(radius: 14, y: 6)
-        }
-    }
-}
-
 /// A capsule with a few actions.
 struct FloatingCapsule: ViewModifier {
     func body(content: Content) -> some View {
