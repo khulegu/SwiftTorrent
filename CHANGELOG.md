@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- ⌘K opens a small panel to switch between this Mac and your servers: type a part of a name, or use the arrow keys, and
+  press Return. It shows how each server is doing. ⌘1 is this Mac, ⌘2 the first server, and so on (they were ⌃⌘1, ⌃⌘2).
+  The tabs in the details are ⌃⌘1 to ⌃⌘6 now.
 - Tags are always in the sidebar, with a + to make the first one. Settings > Categories & Tags lists them: add, rename and
   remove them there. The dialog for a new torrent lets you choose the tags you have, and tags that no torrent uses come
   along from qBittorrent too.

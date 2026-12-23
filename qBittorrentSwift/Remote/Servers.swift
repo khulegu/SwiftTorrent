@@ -13,6 +13,8 @@ final class Servers {
     private(set) var current: AppModel
     /// The server in the dialog, new or not.
     var draft: RemoteServer?
+    /// The small panel of ⌘K.
+    var isSwitching = false
 
     @ObservationIgnored private let local: AppModel
     private static let listKey = "remoteServers", currentKey = "currentServer"

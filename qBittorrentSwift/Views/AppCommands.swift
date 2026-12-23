@@ -58,7 +58,7 @@ struct AppCommands: Commands {
             Picker("Details", selection: $model.selectedDetailTab) {
                 ForEach(Array(DetailTab.allCases.enumerated()), id: \.element) { index, tab in
                     Text(tab.rawValue).tag(tab)
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control])   // ⌘1 and so on are the servers
                 }
             }
             .disabled(!model.showsDetailPanel)
