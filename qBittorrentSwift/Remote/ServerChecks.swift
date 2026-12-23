@@ -52,6 +52,18 @@ final class ServerChecks {
     }
 }
 
+extension Servers {
+    /// How a server is doing. The one in the main window has a connection of its own.
+    func result(_ server: RemoteServer) -> ServerChecks.Result? {
+        guard currentServer?.id == server.id else { return ServerChecks.shared.result(server) }
+        return switch current.connection {
+        case .connecting: .checking
+        case .connected: .connected(current.remote?.version ?? "")
+        case .failed(let error): .failed(error)
+        }
+    }
+}
+
 private extension RemoteServer {
     /// The same way in, whatever the name and the icon are.
     func reaches(_ other: RemoteServer) -> Bool {

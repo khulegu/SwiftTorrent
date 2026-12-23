@@ -63,15 +63,7 @@ private struct ServerRow: View {
 
     private var isShown: Bool { servers.currentServer?.id == server.id }
 
-    /// The server in the main window has a connection of its own.
-    private var result: ServerChecks.Result? {
-        guard isShown else { return checks.result(server) }
-        return switch servers.current.connection {
-        case .connecting: .checking
-        case .connected: .connected(servers.current.remote?.version ?? "")
-        case .failed(let error): .failed(error)
-        }
-    }
+    private var result: ServerChecks.Result? { servers.result(server) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -81,7 +73,7 @@ private struct ServerRow: View {
                 if server.displayName != server.address {
                     Text(server.address).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(server.address)
                 }
-                status.font(.callout).foregroundStyle(.secondary)
+                ServerStatus(result: result, kind: server.kind) { Text("Not checked") }.font(.callout).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
@@ -97,23 +89,6 @@ private struct ServerRow: View {
         .padding(.vertical, 3)
         .contentShape(.rect)
         .contextMenu { choices }
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        switch result {
-        case nil: Text("Not checked")
-        case .checking: line("Connecting…", QB.lock)
-        case .connected(let version): line(version.isEmpty ? "Connected" : ["Connected, qBittorrent \(version)", server.kind?.place].compactMap(\.self).joined(separator: " "), QB.downloading)
-        case .failed(let error): line(error.localizedDescription, QB.error)
-        }
-    }
-
-    private func line(_ text: String, _ color: Color) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
     }
 
     @ViewBuilder

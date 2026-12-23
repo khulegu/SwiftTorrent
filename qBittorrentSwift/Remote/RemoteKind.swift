@@ -16,6 +16,15 @@ enum RemoteKind: String, Codable, CaseIterable, Identifiable {
         }
     }
 
+    /// Under its picture.
+    var shortLabel: String {
+        switch self {
+        case .linux: "Linux"
+        case .server: "Server"
+        default: label
+        }
+    }
+
     /// After "qBittorrent v5.1.4".
     var place: String {
         switch self {
