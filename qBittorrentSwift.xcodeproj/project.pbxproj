@@ -8,14 +8,54 @@
 
 /* Begin PBXBuildFile section */
 		AB00000000000000000000E1 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AB00000000000000000000E3 /* Sparkle */; };
+		AB00000000000000000000F1 /* TorrentQuickLook.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AB00000000000000000000F2 /* TorrentQuickLook.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		AB00000000000000000000F3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = AB00000000000000000000A1 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AB00000000000000000000F5;
+			remoteInfo = TorrentQuickLook;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		AB00000000000000000000F4 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				AB00000000000000000000F1 /* TorrentQuickLook.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		AB00000000000000000000A4 /* SwiftTorrent.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SwiftTorrent.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB00000000000000000000F2 /* TorrentQuickLook.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TorrentQuickLook.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		AB00000000000000000000F6 /* Exceptions for "qBittorrentSwift" folder in "TorrentQuickLook" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Components/FileIcon.swift,
+				FileIcons/TorrentFile.icns,
+				Theme/QBColors.swift,
+				Utilities/Formatters.swift,
+			);
+			target = AB00000000000000000000F5 /* TorrentQuickLook */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		AB00000000000000000000A6 /* qBittorrentSwift */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = qBittorrentSwift; sourceTree = "<group>"; };
+		AB00000000000000000000A6 /* qBittorrentSwift */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (AB00000000000000000000F6 /* Exceptions for "qBittorrentSwift" folder in "TorrentQuickLook" target */, ); explicitFileTypes = {}; explicitFolders = (); path = qBittorrentSwift; sourceTree = "<group>"; };
+		AB00000000000000000000F7 /* QuickLookExtension */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = QuickLookExtension; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,6 +74,7 @@
 			isa = PBXGroup;
 			children = (
 				AB00000000000000000000A6 /* qBittorrentSwift */,
+				AB00000000000000000000F7 /* QuickLookExtension */,
 				AB00000000000000000000A3 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -42,6 +83,7 @@
 			isa = PBXGroup;
 			children = (
 				AB00000000000000000000A4 /* SwiftTorrent.app */,
+				AB00000000000000000000F2 /* TorrentQuickLook.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -56,10 +98,12 @@
 				AB00000000000000000000A7 /* Sources */,
 				AB00000000000000000000A8 /* Frameworks */,
 				AB00000000000000000000A9 /* Resources */,
+				AB00000000000000000000F4 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				AB00000000000000000000F8 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				AB00000000000000000000A6 /* qBittorrentSwift */,
@@ -68,6 +112,25 @@
 			productName = qBittorrentSwift;
 			productReference = AB00000000000000000000A4 /* SwiftTorrent.app */;
 			productType = "com.apple.product-type.application";
+		};
+		AB00000000000000000000F5 /* TorrentQuickLook */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AB00000000000000000000F9 /* Build configuration list for PBXNativeTarget "TorrentQuickLook" */;
+			buildPhases = (
+				AB00000000000000000000FA /* Sources */,
+				AB00000000000000000000FB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				AB00000000000000000000F7 /* QuickLookExtension */,
+			);
+			name = TorrentQuickLook;
+			productName = TorrentQuickLook;
+			productReference = AB00000000000000000000F2 /* TorrentQuickLook.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -102,12 +165,20 @@
 			projectRoot = "";
 			targets = (
 				AB00000000000000000000A5 /* qBittorrentSwift */,
+				AB00000000000000000000F5 /* TorrentQuickLook */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		AB00000000000000000000A9 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AB00000000000000000000FB /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -124,7 +195,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AB00000000000000000000FA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB00000000000000000000F8 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AB00000000000000000000F5 /* TorrentQuickLook */;
+			targetProxy = AB00000000000000000000F3 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		AB00000000000000000000B3 /* Debug */ = {
@@ -361,6 +447,62 @@
 			};
 			name = Release;
 		};
+		AB00000000000000000000FC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = QuickLook.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = Y5B2XRS72W;
+				ENABLE_HARDENED_RUNTIME = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "QuickLook-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = SwiftTorrent;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent.quicklook;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		AB00000000000000000000FD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = QuickLook.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 2;
+				DEVELOPMENT_TEAM = Y5B2XRS72W;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "QuickLook-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = SwiftTorrent;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.khulegu.swifttorrent.quicklook;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -378,6 +520,15 @@
 			buildConfigurations = (
 				AB00000000000000000000B5 /* Debug */,
 				AB00000000000000000000B6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AB00000000000000000000F9 /* Build configuration list for PBXNativeTarget "TorrentQuickLook" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AB00000000000000000000FC /* Debug */,
+				AB00000000000000000000FD /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

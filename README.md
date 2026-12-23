@@ -98,6 +98,7 @@ qBittorrentSwift/
 ├── Components/                   # progress bar, piece bar, rate field, compact tables
 ├── Utilities/Formatters.swift    # binary size/speed/ETA formatting
 └── Theme/QBColors.swift          # the colours, one meaning each
+QuickLookExtension/               # Space on a .torrent file in Finder: its own small reader and view
 ```
 
 ## Engine

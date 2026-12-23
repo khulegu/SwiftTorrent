@@ -4,7 +4,7 @@
 #
 # libtorrent + OpenSSL are linked STATICALLY (see scripts/build-deps.sh), so the
 # only framework in the bundle is Sparkle, which installs updates. We build, sign
-# Sparkle's helpers and the app, notarize, staple, and write the list of versions
+# Sparkle's helpers, the Finder preview and the app, notarize, staple, and write the list of versions
 # (appcast.xml) that installed copies of the app look at. Nothing is uploaded:
 # scripts/publish-release.sh does that.
 #
@@ -110,6 +110,8 @@ sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloade
 sign "$SPARKLE/Versions/B/Autoupdate"
 sign "$SPARKLE/Versions/B/Updater.app"
 sign "$SPARKLE"
+# macOS only loads the Finder preview with its own entitlements: it has to be in the sandbox.
+sign --entitlements "QuickLook.entitlements" "$APP/Contents/PlugIns/TorrentQuickLook.appex"
 codesign --force --timestamp --options runtime \
   --entitlements "$ENTITLEMENTS" --sign "$DEVID" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

@@ -98,7 +98,7 @@ Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID
 
 1. Clean **unsigned** Release build (arm64).
 2. Sanity gate: `otool -L` asserts that the binary uses only system libraries and Sparkle.
-3. Sign with Developer ID under the hardened runtime: Sparkle's helpers, Sparkle, then the app.
+3. Sign with Developer ID under the hardened runtime: Sparkle's helpers, Sparkle, the Finder preview, then the app.
 4. Zip, `notarytool submit --wait`, and `stapler staple` the app.
 5. Build a `.dmg`, sign, notarize and staple it too.
 6. Write and sign `appcast.xml`.

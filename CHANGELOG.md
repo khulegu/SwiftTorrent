@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Space on a torrent file in Finder shows what is in it: the name, the full size, all the files in their folders, the
+  tracker and the date.
 - The first launch asks a few short questions in a small window: the downloads folder, opening torrents and magnet links,
   your torrents from qBittorrent, notifications, how much to share, light or dark, and the menu bar. Help > Welcome to
   SwiftTorrent shows it again.
