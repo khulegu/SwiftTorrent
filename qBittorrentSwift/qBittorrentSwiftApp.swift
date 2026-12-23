@@ -43,7 +43,10 @@ struct qBittorrentSwiftApp: App {
             SettingsView()
                 .modifier(Lockable(model: model))
                 .environment(model)
+                .environment(servers)
         }
+        .windowResizability(.contentMinSize)
+        .defaultSize(width: 760, height: 640)
 
         Window("Create Torrent", id: Self.creatorWindow) {
             CreatorView().modifier(Lockable(model: model)).environment(model)

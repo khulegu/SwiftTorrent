@@ -17,8 +17,8 @@ struct AutomationSettingsView: View {
     @State private var mailResult: String?
 
     var body: some View {
-        Form {
-            Section {
+        SettingsForm {
+            SettingsSection("Watched Folders") {
                 ForEach($folders) { $folder in
                     DisclosureGroup((folder.path as NSString).abbreviatingWithTildeInPath) {
                         Toggle("Look in the folders inside it too", isOn: $folder.isRecursive)
@@ -31,12 +31,12 @@ struct AutomationSettingsView: View {
                     }
                 }
                 Button("Watch a Folder…", action: addFolder)
-            } header: { Text("Watched Folders") } footer: {
+            } footer: {
                 Text("Torrent files put in these folders are added by themselves, then moved to the Trash.")
             }
             .onChange(of: folders) { WatchedFolder.all = folders }
 
-            Section {
+            SettingsSection("Run a Program") {
                 Toggle("When a torrent is added", isOn: $runOnAddedEnabled)
                 if runOnAddedEnabled { TextField("Command", text: $runOnAdded, prompt: Text("/path/to/program \"%N\"")) }
                 Toggle("When a download finishes", isOn: $runOnFinishedEnabled)
@@ -48,11 +48,11 @@ struct AutomationSettingsView: View {
                         }
                     }
                 }
-            } header: { Text("Run a Program") } footer: {
+            } footer: {
                 if runOnAddedEnabled || runOnFinishedEnabled { Text("The program is started directly, not in a shell, so ; | > and $ have no special meaning.") }
             }
 
-            Section("Email When a Download Finishes") {
+            SettingsSection("Email When a Download Finishes") {
                 Toggle("Send an email", isOn: $mailEnabled)
                 if mailEnabled {
                     TextField("From", text: $mailFrom)
@@ -74,7 +74,6 @@ struct AutomationSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func addFolder() {

@@ -113,7 +113,7 @@ private struct SpeedMenu: View {
             .pickerStyle(.inline)
             if !model.isRemote {
                 Divider()
-                Button("Speed Settings…") { openSettings() }
+                Button("Speed Settings…") { SettingsNavigator.shared.open(.speed); openSettings() }
             }
         } label: {
             Text("\(Text(Image(systemName: direction == .download ? "arrow.down" : "arrow.up")).foregroundStyle(tint)) \(Format.speed(speed)) (\(Format.size(total)))")

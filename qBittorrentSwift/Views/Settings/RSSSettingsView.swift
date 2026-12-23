@@ -15,26 +15,26 @@ struct RSSSettingsView: View {
     private static let qBittorrentFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/qBittorrent/rss")
 
     var body: some View {
-        Form {
-            Section("Reader") {
+        SettingsForm {
+            SettingsSection("Reader") {
                 Toggle("Fetch RSS feeds", isOn: $isEnabled)
                 NumberField("Refresh every", value: $refreshMinutes, in: 1...10_080, unit: "minutes")
                 NumberField("Wait between feeds of one site", value: $fetchDelay, in: 0...600, unit: "seconds")
                 NumberField("Keep per feed", value: $maxArticles, in: 1...10_000, unit: "articles")
             }
-            Section("Automatic Downloads") {
+            SettingsSection("Automatic Downloads") {
                 Toggle("Download what the rules match", isOn: $autoDownload)
                 Button("Download Rules…") { showsRules = true }
                 Toggle("Also take better copies (REPACK, PROPER)", isOn: $repacks)
             }
-            Section {
+            SettingsSection("How Episodes Are Recognized") {
                 LinesEditor(text: $smartFilters).frame(height: 90)
                     .overlay(alignment: .topLeading) {
                         if smartFilters.isEmpty {
                             Text(RSSRule.defaultSmartFilters.joined(separator: "\n")).font(.body.monospaced()).foregroundStyle(.tertiary).padding(.horizontal, 11).padding(.vertical, 6).allowsHitTesting(false)
                         }
                     }
-            } header: { Text("How Episodes Are Recognized") } footer: { Text("Regular expressions, one per line. Empty uses the ones shown.") }
+            } footer: { Text("Regular expressions, one per line. Empty uses the ones shown.") }
             if FileManager.default.fileExists(atPath: Self.qBittorrentFolder.path) {
                 Section {
                     HStack {
@@ -47,7 +47,6 @@ struct RSSSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .sheet(isPresented: $showsRules) { RSSRulesSheet(store: model.rss) }
     }
 }

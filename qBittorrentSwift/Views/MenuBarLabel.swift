@@ -93,7 +93,7 @@ struct MenuBarSettingsSection: View {
     private var hasSpeeds: Bool { setting.hasDownload || setting.hasUpload }
 
     var body: some View {
-        Section {
+        SettingsSection("Menu Bar") {
             MenuBarPreview(speeds: isShown ? setting.value : nil)
             Toggle("Show in the menu bar", isOn: $isShown)
             Group {
@@ -120,7 +120,7 @@ struct MenuBarSettingsSection: View {
                 }
             }
             .disabled(!isShown)
-        } header: { Text("Menu Bar") } footer: {
+        } footer: {
             if isShown, hasSpeeds {
                 Text("When the menu bar is full, macOS hides items that are too wide. Short numbers, one above the other, need the least room."
                      + (setting.hasIcon || setting.showsZero ? "" : " The icon still appears while there is no speed to show."))

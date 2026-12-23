@@ -14,68 +14,29 @@ struct SpeedSettingsView: View {
     @AppStorage("rateLimitLAN") private var rateLimitLAN = false
 
     var body: some View {
-        Form {
-            Section(
-              header: HStack {
-                Image(systemName: "bolt.fill")
-                Text("Global Rate Limits")
-              },
-              footer: Text("Apply caps to all downloads and uploads.")
-            ) {
-                RateField(
-                  label: "Download:",
-                  valueKiB: $globalDownloadKiB,
-                  systemImage: "arrow.down"
-                )
-                RateField(
-                  label: "Upload:",
-                  valueKiB: $globalUploadKiB,
-                  systemImage: "arrow.up"
-                )
-                Text("0 means unlimited. Applied to the whole session.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section(
-              header: HStack {
-                Image(systemName: "alternatingcurrent")
-                Text("Alternative Rate Limits")
-              }) {
-                RateField(label: "Download:", valueKiB: $altDownloadKiB, systemImage: "arrow.down")
-                RateField(label: "Upload:", valueKiB: $altUploadKiB, systemImage: "arrow.up")
-                Text("Used while the turtle in the status bar is on.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Toggle("Schedule the use of alternative rate limits", isOn: $scheduleEnabled)
+        SettingsForm {
+            SettingsSection("Speed Limits") {
+                RateField(label: "Download", valueKiB: $globalDownloadKiB, systemImage: "arrow.down")
+                RateField(label: "Upload", valueKiB: $globalUploadKiB, systemImage: "arrow.up")
+            } footer: { Text("For all torrents together. 0 means no limit.") }
+            SettingsSection("Alternative Speed Limits") {
+                RateField(label: "Download", valueKiB: $altDownloadKiB, systemImage: "arrow.down")
+                RateField(label: "Upload", valueKiB: $altUploadKiB, systemImage: "arrow.up")
+                Toggle("Use them at set times", isOn: $scheduleEnabled)
                 if scheduleEnabled {
-                    DatePicker("From:", selection: time($scheduleStart), displayedComponents: .hourAndMinute)
-                    DatePicker("To:", selection: time($scheduleEnd), displayedComponents: .hourAndMinute)
-                    Picker("When:", selection: $scheduleDays) {
+                    DatePicker("From", selection: time($scheduleStart), displayedComponents: .hourAndMinute)
+                    DatePicker("To", selection: time($scheduleEnd), displayedComponents: .hourAndMinute)
+                    Picker("On", selection: $scheduleDays) {
                         ForEach(AltSpeedSchedule.Days.allCases) { Text($0.label).tag($0.rawValue) }
                     }
                 }
-            }
-
-            Section(
-              header: HStack {
-                Image(systemName: "gearshape.fill")
-                Text("Rate Limits Apply To")
-              }) {
+            } footer: { Text("Used while the turtle in the status bar is on.") }
+            SettingsSection("Limits Apply To") {
                 Toggle("Transport overhead (estimated TCP/IP)", isOn: $rateLimitOverhead)
-                  .toggleStyle(.checkbox)
-              
-                Toggle("\u{00B5}TP protocol connections", isOn: $rateLimitUTP)
-                  .toggleStyle(.checkbox)
-
-                Toggle("Peers on the local network (LAN)", isOn: $rateLimitLAN)
-                  .toggleStyle(.checkbox)
-
-                Text("Whether estimated protocol overhead, \u{00B5}TP peers, and LAN peers count against the limits above.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Toggle("\u{00B5}TP connections", isOn: $rateLimitUTP)
+                Toggle("Peers on the local network", isOn: $rateLimitLAN)
             }
         }
-        .formStyle(.grouped)
     }
 
     /// Minutes after midnight, as the date a time picker works with.

@@ -175,13 +175,13 @@ struct ChoosePosterSheet: View {
     }
 }
 
-/// In Settings > Behavior.
+/// In Settings > Interface.
 struct PosterSettingsSection: View {
     @Bindable private var store = PosterStore.shared
     @State private var size: Int64 = 0
 
     var body: some View {
-        Section {
+        SettingsSection("Posters") {
             Toggle("Show posters and covers", isOn: $store.isOn)
             if store.isOn {
                 KeychainField(title: "TMDB key, for films", item: PosterStore.keyItem) { store.keyChanged() }
@@ -195,7 +195,7 @@ struct PosterSettingsSection: View {
                     }
                 }
             }
-        } header: { Text("Posters") } footer: {
+        } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Sends the title and year of films, TV shows and games to TMDB, TVmaze and Steam. Private torrents are never sent.")
                 if store.isOn { Link("Get a free key from TMDB", destination: URL(string: "https://www.themoviedb.org/settings/api")!) }

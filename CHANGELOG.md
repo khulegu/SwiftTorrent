@@ -4,6 +4,10 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The settings have a window like System Settings: the pages are in a sidebar, and you can search for a setting. What was
+  under Behavior is now in General and Interface.
+- Settings > Remote Servers lists the qBittorrent servers you control: whether each one answers, its version, and buttons
+  to add, change, sort and remove them. Adding one there leaves the main window as it is.
 - Space on a torrent file in Finder shows what is in it: the name, the full size, all the files in their folders, the
   tracker and the date.
 - The first launch asks a few short questions in a small window: the downloads folder, opening torrents and magnet links,
@@ -28,16 +32,16 @@ What changed for the people who use the app, newest first.
 - Space shows what is in a finished torrent, as in Finder. It is in the menus too: Quick Look, ⌘Y.
 - The Category menu shows the icons of the categories.
 - A calmer list: numbers stand on the right, zeros are left out, stopped and finished torrents are grey,
-  and there are no lines between the rows. Settings > Behavior can turn the stripes off. The columns start
+  and there are no lines between the rows. Settings > Interface can turn the stripes off. The columns start
   in a new order.
 - Selected torrents have a soft blue fill, and keep their colours.
 - Groups, as in Finder: View > Use Groups, and Group By status, category, tracker or date added.
   Click the title of a group to close it.
 - New status icons in two tones, also in the sidebar. The ones for metadata, checking and moving are animated.
-  Settings > Behavior can stop that, or bring back the circles.
+  Settings > Interface can stop that, or bring back the circles.
 - Every colour has one meaning: green downloads, blue seeds or is finished, orange is stuck, red is an error, purple is
   a short job, grey rests. They are easier to read in the dark.
-- Choose a light or dark appearance, or the one of your Mac: Settings > Behavior.
+- Choose a light or dark appearance, or the one of your Mac: Settings > Interface.
 - Shorter context menus with icons: what you do often is on top, the rest is in Options and More.
   "Ask Siri" is gone from them.
 - All dialogs are new, and look and work the same. The Add dialog has the files on the left and every
@@ -54,9 +58,9 @@ What changed for the people who use the app, newest first.
 - A double click on the line between two column titles fits the column to its content.
 - The details open when you click a torrent, and close when none is selected.
   Their button is gone from the toolbar; View > Show Details turns them off and on.
-- Make SwiftTorrent the default app for torrent files and magnet links: Settings > Behavior.
+- Make SwiftTorrent the default app for torrent files and magnet links: Settings > General.
 - Posters for films and TV shows, and covers for games: in the details, and in a view with only posters
-  (the switch in the toolbar). They are off at first: Settings > Behavior > Posters. Films need a free
+  (the switch in the toolbar). They are off at first: Settings > Interface > Posters. Films need a free
   key from TMDB. The titles of private torrents are never sent.
 - Categories have icons. The app chooses one that fits the name; right-click a category to change it.
 - Torrent files and unfinished downloads (`.!qB`) have their own icons in Finder.

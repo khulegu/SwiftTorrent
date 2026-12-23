@@ -5,6 +5,8 @@ struct ServerSheet: View {
     @Environment(Servers.self) private var servers
     @Environment(\.dismiss) private var dismiss
     @State var server: RemoteServer
+    /// Whether the main window changes to it afterwards.
+    var showsAfterwards = true
     @State private var secret = ""
     @State private var problem: RemoteError?
     @State private var attempt: Task<Void, Never>?
@@ -60,12 +62,7 @@ struct ServerSheet: View {
         }
         .onAppear { secret = Keychain.password(server.keychainItem) ?? "" }
         .sheet(isPresented: $asksToRemove) {
-            DialogFrame("Remove \u{201C}\(server.displayName)\u{201D}?") {
-                Text("Its torrents stay on the server. Only the address and the password are forgotten here.").fixedSize(horizontal: false, vertical: true)
-            } buttons: {
-                CancelButton { asksToRemove = false }
-                Button("Remove", role: .destructive) { asksToRemove = false; servers.remove(server); dismiss() }.tint(.red)
-            }
+            RemoveServerDialog(server: server) { dismiss() }
         }
     }
 
@@ -80,7 +77,8 @@ struct ServerSheet: View {
             do {
                 try await engine.connect()
                 guard !Task.isCancelled else { return }
-                servers.save(server, secret: secret)
+                servers.save(server, secret: secret, shows: showsAfterwards)
+                ServerChecks.shared.note(server, .connected(engine.version))
                 dismiss()
             } catch {
                 guard !Task.isCancelled else { return }
@@ -96,8 +94,25 @@ struct ServerSheet: View {
     }
 
     private func save() {
-        servers.save(server, secret: secret)
+        servers.save(server, secret: secret, shows: showsAfterwards)
+        if let problem { ServerChecks.shared.note(server, .failed(problem)) }
         dismiss()
+    }
+}
+
+struct RemoveServerDialog: View {
+    @Environment(Servers.self) private var servers
+    @Environment(\.dismiss) private var dismiss
+    let server: RemoteServer
+    var onRemove: () -> Void = {}
+
+    var body: some View {
+        DialogFrame("Remove \u{201C}\(server.displayName)\u{201D}?") {
+            Text("Its torrents stay on the server. Only the address and the password are forgotten here.").fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            CancelButton { dismiss() }
+            Button("Remove", role: .destructive) { servers.remove(server); dismiss(); onRemove() }.tint(.red)
+        }
     }
 }
 
@@ -112,6 +127,7 @@ struct ServerChoices: View {
     let servers: Servers
     var isMenuBar = false
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let current = servers.currentServer
@@ -126,9 +142,7 @@ struct ServerChoices: View {
         Divider()
         Button("Add Server…", systemImage: "plus") { servers.add(); showWindow() }
         if !servers.list.isEmpty {
-            Menu("Edit Server", systemImage: "pencil") {
-                ForEach(servers.list) { server in Button("\(server.displayName)…") { servers.draft = server; showWindow() } }
-            }
+            Button("Manage Servers…", systemImage: "slider.horizontal.3") { SettingsNavigator.shared.open(.servers); NSApp.activate(); openSettings() }
         }
         if let address = current?.url { Link(destination: address) { Label("Open Web Page", systemImage: "globe") } }
     }

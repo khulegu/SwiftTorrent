@@ -37,8 +37,8 @@ struct ConnectionSettingsView: View {
     @State private var interfaces = NetworkInterfaces.all()
 
     var body: some View {
-        Form {
-            Section("Listening Port") {
+        SettingsForm {
+            SettingsSection("Listening Port") {
                 Toggle("Choose a new port at every launch", isOn: $randomPort)
                 if !randomPort { NumberField("Port for incoming connections", value: $listenPort, in: 0...65535) }
                 Toggle("Open the port on my router (UPnP / NAT-PMP)", isOn: $portForwarding)
@@ -49,14 +49,14 @@ struct ConnectionSettingsView: View {
                 }
             }
 
-            Section {
+            SettingsSection("Limits") {
                 NumberField("Connections", value: $maxConnections)
                 NumberField("Connections per torrent", value: $maxConnectionsPerTorrent)
                 NumberField("Upload slots", value: $maxUploads)
                 NumberField("Upload slots per torrent", value: $maxUploadsPerTorrent)
-            } header: { Text("Limits") } footer: { Text("0 means no limit.") }
+            } footer: { Text("0 means no limit.") }
 
-            Section {
+            SettingsSection("Network") {
                 Picker("Connection", selection: $networkInterface) {
                     Text("Any").tag("")
                     ForEach(interfaces, id: \.name) { Text("\($0.name)  (\($0.addresses.first ?? ""))").tag($0.name) }
@@ -67,12 +67,12 @@ struct ConnectionSettingsView: View {
                     ForEach(interfaces.filter { networkInterface.isEmpty || $0.name == networkInterface }.flatMap(\.addresses), id: \.self) { Text($0).tag($0) }
                     if !networkAddress.isEmpty, !interfaces.contains(where: { $0.addresses.contains(networkAddress) }) { Text("\(networkAddress) (not there now)").tag(networkAddress) }
                 }
-            } header: { Text("Network") } footer: {
+            } footer: {
                 Text("Choose your VPN\u{2019}s connection to stop transfers when the VPN goes away.")
             }
             .onChange(of: networkInterface) { networkAddress = "" }
 
-            Section("Proxy") {
+            SettingsSection("Proxy") {
                 Picker("Type", selection: $proxyType) {
                     Text("None").tag(0)
                     ForEach(ProxyConfiguration.Kind.allCases) { Text($0.label).tag($0.rawValue) }
@@ -95,7 +95,7 @@ struct ConnectionSettingsView: View {
                 }
             }
 
-            Section("I2P") {
+            SettingsSection("I2P") {
                 Toggle(isOn: $i2pEnabled) {
                     Text("Use I2P")
                     Text("Needs an I2P router with SAM turned on.")
@@ -107,7 +107,7 @@ struct ConnectionSettingsView: View {
                 }
             }
 
-            Section("Blocked Addresses") {
+            SettingsSection("Blocked Addresses") {
                 Toggle("Use a list (.dat, .p2p, .p2b)", isOn: $ipFilterEnabled)
                 if ipFilterEnabled {
                     FolderField(title: "List", path: $ipFilterPath, placeholder: "Choose a file", choosesFile: true)
@@ -123,7 +123,6 @@ struct ConnectionSettingsView: View {
                 DisclosureGroup("Banned by hand") { LinesEditor(text: $bannedPeers).frame(height: 80) }
             }
         }
-        .formStyle(.grouped)
     }
 }
 

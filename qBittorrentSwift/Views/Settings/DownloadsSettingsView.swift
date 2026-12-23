@@ -25,8 +25,8 @@ struct DownloadsSettingsView: View {
     @AppStorage("useSubcategories") private var useSubcategories = false
 
     var body: some View {
-        Form {
-            Section("When Adding a Torrent") {
+        SettingsForm {
+            SettingsSection("When Adding a Torrent") {
                 Toggle("Show the Add Torrent dialog", isOn: $showAddDialog)
                 Picker("Content layout", selection: $defaultContentLayout) {
                     ForEach(TorrentContentLayout.allCases) { Text($0.label).tag($0.rawValue) }
@@ -41,18 +41,18 @@ struct DownloadsSettingsView: View {
                 }
                 Toggle("Move the torrent file to the Trash afterwards", isOn: $deleteTorrentAfterAdding)
             }
-            Section("Files") {
+            SettingsSection("Files") {
                 Toggle("Reserve disk space for all files", isOn: $preallocate)
                 Toggle("Add .!qB to the names of incomplete files", isOn: $appendIncompleteSuffix)
                 ListSetting(title: "Leave out files with these names", note: "One per line. * and ? stand for any letters: *.nfo, sample*", isOn: $excludedNamesEnabled, text: $excludedNames)
             }
-            Section("Folders") {
+            SettingsSection("Folders") {
                 FolderField(title: "Save to", path: $downloadPath, placeholder: (TorrentSettings.downloadPath as NSString).abbreviatingWithTildeInPath)
                 folder("Keep incomplete torrents in another folder", $incompleteEnabled, $incompletePath)
                 folder("Copy torrent files to a folder", $copyTorrentEnabled, $copyTorrentPath)
                 folder("Copy torrent files of finished downloads", $copyFinishedEnabled, $copyFinishedPath)
             }
-            Section("Automatic Management") {
+            SettingsSection("Automatic Management") {
                 Toggle(isOn: $autoManaged) {
                     Text("Categories decide where new torrents go")
                     Text("Each torrent can also be switched in its menu.")
@@ -65,7 +65,6 @@ struct DownloadsSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
     }
 
     @ViewBuilder

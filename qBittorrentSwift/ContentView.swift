@@ -30,7 +30,7 @@ struct ContentView: View {
         .modifier(TorrentPrompts(model: model))
         .onAppear {
             let environment = ProcessInfo.processInfo.environment
-            if environment["QBT_OPEN_SETTINGS"] != nil { Task { openSettings() } }
+            if let page = environment["QBT_OPEN_SETTINGS"] { SettingsNavigator.shared.open(SettingsPage(rawValue: page) ?? .general); Task { openSettings() } }
             if let file = environment["QBT_ADD_FILE"] { model.open([URL(fileURLWithPath: file)]) }
         }
     }

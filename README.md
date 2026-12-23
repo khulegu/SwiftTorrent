@@ -22,7 +22,8 @@ and don't run the same torrent in both apps at once.
 **Server > Add Server…** (or the menu at the top of the sidebar) connects to a qBittorrent on
 another computer over its Web UI, and the whole window then shows that server's torrents. It
 works with qBittorrent 4.1 and later, with a user name and password or, from 5.2, an API key.
-Another SwiftTorrent with web access turned on works too.
+Another SwiftTorrent with web access turned on works too. **Settings > Remote Servers** lists them
+all, says whether each one answers, and adds, changes, sorts and removes them.
 
 - This Mac's own torrents go on while the window shows a server. RSS, automation, web access and
   Settings always belong to this Mac.
@@ -85,6 +86,8 @@ qBittorrentSwift/
 │   ├── AppCommands.swift         # menu bar, Dock and context menu actions
 │   ├── MenuBarPanel.swift        # the panel in the menu bar
 │   ├── MenuBarLabel.swift        # the icon and speeds in the menu bar, their settings and preview
+│   ├── SettingsView.swift        # the settings window: its sidebar and search
+│   ├── Settings/                 # its pages; SettingsPage.swift lists what the search finds
 │   ├── RemovalViews.swift        # the Remove dialog and the bar with Undo
 │   └── ImportSheet.swift         # import from qBittorrent
 ├── Windows/                      # Create Torrent, Execution Log, Statistics
