@@ -115,7 +115,7 @@ struct MenuBarSettingsSection: View {
                             Text("Side by side").tag(false)
                         }
                     }
-                    Toggle("Show the qb icon", isOn: setting.$hasIcon)
+                    Toggle("Show the icon", isOn: setting.$hasIcon)
                     Toggle("Show speeds when nothing is moving", isOn: setting.$showsZero)
                 }
             }

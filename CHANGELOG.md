@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- A new icon: a white cloud on blue, with its tail in the wind. It is in the menu bar too, and on
+  torrent files and unfinished downloads in Finder.
 - The search field (⌘F) also goes to a status, category, tag, tracker or torrent, and runs commands: type "mov" and
   press Return. The list still filters as you type; Escape closes the answers and keeps the filter.
 - A shorter sidebar: five statuses to start with, and the rest under More. Point at Status and click Edit to choose
@@ -59,7 +61,7 @@ What changed for the people who use the app, newest first.
 
 ## 1.1.0 (2026-12-22)
 
-- A Mac app in look and feel: toolbar, menus, settings, blue theme, compact tables, the qb icon.
+- A Mac app in look and feel: toolbar, menus, settings, blue theme, compact tables.
 - Each sidebar section keeps its own filter, so you can see Stalled + Movies.
 - A menu bar panel, with speeds you can set up, and speeds on the Dock icon.
 - Removing a torrent moves its files to the Trash, and can be undone for 10 seconds.
