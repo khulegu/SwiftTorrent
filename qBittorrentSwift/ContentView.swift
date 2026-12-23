@@ -13,11 +13,7 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 320)
         } detail: {
-            // Below, not an inset: a split view runs under insets, and the bar hid the last line.
-            VStack(spacing: 0) {
-                MainPane()
-                StatusBarView()
-            }
+            MainPane()
             .modifier(QuickFind())
             .modifier(ListTitle())
         }
@@ -61,10 +57,20 @@ private struct MainPane: View {
         @Bindable var model = model
 
         switch model.sidebar.page {
-        case .rss where !model.isRemote: RSSView().frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .search: SearchView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .rss where !model.isRemote: aboveStatusBar(RSSView())
+        case .search: aboveStatusBar(SearchView())
         default:
             BottomPane(isOpen: $model.isDetailPaneUp, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
+                // The list goes on under the glass, and its last line can be scrolled above it.
+                .safeAreaInset(edge: .bottom, spacing: 0) { StatusBarView() }
+        }
+    }
+
+    /// These have split views, which run under an inset, and the bar would hide their last line.
+    private func aboveStatusBar(_ page: some View) -> some View {
+        VStack(spacing: 0) {
+            page.frame(maxWidth: .infinity, maxHeight: .infinity)
+            StatusBarView()
         }
     }
 }
@@ -83,6 +89,7 @@ private struct TorrentListPane: View {
             }
         }
             .modifier(TorrentPreview())
+            .modifier(SelectionBar())
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .overlay { TorrentListPlaceholder() }
             .modifier(RemovalToast())

@@ -97,20 +97,7 @@ struct TorrentActions: View {
         Button("Choose Poster…", systemImage: "photo") { single { model.ask(.poster($0)) } }
     }
 
-    private var category: some View {
-        Menu("Category", systemImage: "folder") {
-            Group {
-                Toggle(isOn: Binding(get: { summary.category.isEmpty }, set: { _ in ids.forEach { model.setCategory($0, "") } })) { Label("None", image: Symbols.noCategory) }
-                ForEach(model.categoryNames, id: \.self) { name in
-                    Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
-                }
-                Divider()
-                Button("New Category…", systemImage: "plus") { model.ask(.newCategory(for: ids)) }
-            }
-            // A submenu has to ask for its icons itself.
-            .labelStyle(.titleAndIcon)
-        }
-    }
+    private var category: some View { CategoryMenu(model: model, summary: summary) }
 
     private var tags: some View {
         Menu("Tags", systemImage: "tag") {
@@ -240,5 +227,26 @@ struct TorrentActions: View {
 
     private func shortcut(_ key: KeyEquivalent, _ modifiers: EventModifiers = .command) -> KeyboardShortcut? {
         isMenuBar ? KeyboardShortcut(key, modifiers: modifiers) : nil
+    }
+}
+
+struct CategoryMenu: View {
+    let model: AppModel
+    let summary: SelectionSummary
+
+    var body: some View {
+        let ids = summary.ids
+        Menu("Category", systemImage: "folder") {
+            Group {
+                Toggle(isOn: Binding(get: { summary.category.isEmpty }, set: { _ in ids.forEach { model.setCategory($0, "") } })) { Label("None", image: Symbols.noCategory) }
+                ForEach(model.categoryNames, id: \.self) { name in
+                    Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
+                }
+                Divider()
+                Button("New Category…", systemImage: "plus") { model.ask(.newCategory(for: ids)) }
+            }
+            // A submenu has to ask for its icons itself.
+            .labelStyle(.titleAndIcon)
+        }
     }
 }

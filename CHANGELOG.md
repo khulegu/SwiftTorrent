@@ -4,6 +4,12 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
+  Category, Move To, Remove, and a cross to select none.
+- The status bar is glass, and the list and the details go on under it.
+- In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
+- In a narrow window the list opens at the names. Before, it could open at its right end, with the names cut off.
+- The empty RSS and Search pages have their buttons at the top, not in the middle.
 - The About window is small and calm now. A click on the version copies it, for a bug report. The licenses have their own
   window, with a row for each part: open it from there, or with Help > Licenses.
 - The first launch has a page to move from qBittorrent, right after the welcome: torrents, categories and tags, settings, and

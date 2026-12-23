@@ -36,8 +36,10 @@ struct SearchView: View {
                 } actions: {
                     Button("Add Plugins…") { showsPlugins = true }
                 }
+                .frame(maxHeight: .infinity)   // or the search field above it is in the middle of the page
             } else if store.jobs.isEmpty {
                 ContentUnavailableView("Search Torrent Sites", systemImage: "magnifyingglass", description: Text("Results from all plugins appear here together."))
+                    .frame(maxHeight: .infinity)
             } else {
                 tabs
                 Divider()

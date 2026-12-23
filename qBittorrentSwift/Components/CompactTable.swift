@@ -117,7 +117,8 @@ private struct CompactTable: NSViewRepresentable {
             let columns = table.tableColumns.filter { !$0.isHidden }
             guard let column = columns.first(where: { $0.title == growing }), let last = columns.last,
                   fitted?.width != room || fitted?.columns != columns.count else { return }
-            if fitted == nil {
+            let isFirst = fitted == nil
+            if isFirst {
                 // AppKit can have shared the free room already. Take that part back from the other columns.
                 let others = columns.filter { $0 != column }
                 let shared = others.map { $0.width - $0.minWidth }.min() ?? 0
@@ -131,6 +132,15 @@ private struct CompactTable: NSViewRepresentable {
             let end = table.rect(ofColumn: table.column(withIdentifier: last.identifier)).maxX
             let width = max(column.minWidth, column.width + room - end)
             if column.width != width { column.width = width }
+            // Columns that don't fit in a narrow window: AppKit opens the list at their right end, without the names.
+            if isFirst { DispatchQueue.main.async { Self.showStart(of: scroll) } }
+        }
+
+        private static func showStart(of scroll: NSScrollView) {
+            let clip = scroll.contentView, start = -scroll.contentInsets.left
+            guard clip.bounds.minX > start else { return }
+            clip.scroll(to: NSPoint(x: start, y: clip.bounds.minY))
+            scroll.reflectScrolledClipView(clip)
         }
 
         private func find() -> NSTableView? {

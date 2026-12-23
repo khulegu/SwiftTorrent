@@ -35,6 +35,8 @@ struct PosterWall: View {
                                 .simultaneousGesture(TapGesture(count: 2).onEnded { model.doubleClick(torrent.id) })
                                 .simultaneousGesture(TapGesture().onEnded { click(torrent.id, in: torrents) })
                                 .accessibilityAction { click(torrent.id, in: torrents) }
+                                // Outside the gestures, or a click on a button would select the torrent too.
+                                .modifier(PosterButtons(model: model, id: torrent.id))
                                 .id(torrent.id)
                         }
                     }
@@ -137,7 +139,7 @@ private final class WallPointer {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
             if let self, event.type == .rightMouseDown || event.modifierFlags.contains(.control), event.window?.attachedSheet == nil {
                 let under = self.markers(at: event.locationInWindow, in: event.window)
-                if !under.isEmpty { select(under.lazy.compactMap(\.id).first) }
+                if !under.isEmpty, !ListCover.isAt(event.locationInWindow, in: event.window) { select(under.lazy.compactMap(\.id).first) }
             }
             return event
         }
@@ -188,7 +190,61 @@ private struct WallMenu: View {
     }
 }
 
+/// Start or Stop, and the menu, on the poster under the pointer. As on an album in Music.
+private struct PosterButtons: ViewModifier {
+    let model: AppModel
+    let id: Torrent.ID
+    @State private var isHovered = false
+    /// The glass is only made for posters that were pointed at. It stays, so that its menu isn't cut off when the pointer leaves.
+    @State private var wasHovered = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if wasHovered {
+                    buttons
+                        .frame(width: PosterTile.posterWidth, height: PosterTile.posterWidth * 1.5, alignment: .bottom)
+                        .padding(.top, PosterTile.margin)
+                        .opacity(isHovered ? 1 : 0)
+                        .allowsHitTesting(isHovered)
+                        .accessibilityHidden(!isHovered)
+                }
+            }
+            .onHover { inside in
+                if inside { wasHovered = true }
+                withAnimation(.easeOut(duration: 0.15)) { isHovered = inside }
+            }
+    }
+
+    private var buttons: some View {
+        let summary = model.summary(of: [id])
+        return HStack {
+            Button { summary.canStart ? model.start([id]) : model.stop([id]) } label: {
+                Image(systemName: summary.canStart ? "play.fill" : "stop.fill").modifier(PictureButtonGlass())
+            }
+            .help(summary.canStart ? "Start" : "Stop")
+            .accessibilityLabel(summary.canStart ? "Start" : "Stop")
+            Spacer()
+            // Like a right click: on one of several selected torrents it is about all of them.
+            Menu {
+                TorrentActions(model: model, summary: model.selection.contains(id) ? model.selectionSummary : summary).labelStyle(.titleAndIcon)
+            } label: {
+                Image(systemName: "ellipsis").modifier(PictureButtonGlass())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More")
+            .accessibilityLabel("More")
+        }
+        .buttonStyle(.plain)
+        .padding(7)
+    }
+}
+
 private struct PosterTile: View {
+    static let posterWidth: CGFloat = 108, margin: CGFloat = 8
+
     let torrent: Torrent
     let poster: Poster?
     let isSelected: Bool
@@ -203,7 +259,7 @@ private struct PosterTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10)
         VStack(spacing: 2) {
-            PosterImage(poster: poster, width: 108).padding(.bottom, 4)
+            PosterImage(poster: poster, width: Self.posterWidth).padding(.bottom, 4)
             Text(title).font(.callout.weight(.medium)).lineLimit(1)
             Text(status).font(.caption).foregroundStyle(torrent.state.tint).lineLimit(1)
             Capsule().fill(.quaternary).frame(width: 108, height: 4)
@@ -212,7 +268,7 @@ private struct PosterTile: View {
                 .padding(.top, 2)
         }
         .frame(width: 112)
-        .padding(8)
+        .padding(Self.margin)
         .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear), in: shape)
         .overlay { if isSelected { shape.strokeBorder(Color.accentColor, lineWidth: 2) } }
         .contentShape(shape)
