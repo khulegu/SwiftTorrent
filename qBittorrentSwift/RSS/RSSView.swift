@@ -41,6 +41,7 @@ struct RSSView: View {
                 } actions: {
                     Button("Add Feed…") { ask(.addFeed(""), "") }
                 }
+                .frame(maxHeight: .infinity)   // or the buttons above it are in the middle of the page
             } else {
                 HSplitView {
                     feedList.frame(minWidth: 180, idealWidth: 230, maxWidth: 360, maxHeight: .infinity)

@@ -26,8 +26,7 @@ struct StatusBarView: View {
         .monospacedDigit()
         .padding(.horizontal, 12)
         .frame(height: 28)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .modifier(GlassStrip())
     }
 }
 
