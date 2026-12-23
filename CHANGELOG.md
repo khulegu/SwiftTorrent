@@ -14,13 +14,13 @@ What changed for the people who use the app, newest first.
 - ⌘K opens a small panel to switch between this Mac and your servers: type a part of a name, or use the arrow keys, and
   press Return. It shows how each server is doing. ⌘1 is this Mac, ⌘2 the first server, and so on (they were ⌃⌘1, ⌃⌘2).
   The tabs in the details are ⌃⌘1 to ⌃⌘6 now.
-- Tags are always in the sidebar, with a + to make the first one. Settings > Categories & Tags lists them: add, rename and
+- Tags are always in the sidebar. Settings > Categories & Tags lists them: add, rename and
   remove them there. The dialog for a new torrent lets you choose the tags you have, and tags that no torrent uses come
   along from qBittorrent too.
 - Settings > Categories & Tags lists your categories with their icon, folder and number of torrents. Add, edit and remove them
   there, choose one for new torrents, and let categories decide where torrents go (this was under Downloads).
-- In the sidebar, the + of Categories and Tags and the Edit of Status also show while the pointer is over the arrow next to
-  them.
+- In the sidebar, the arrows that open and close a section are always visible. The + of Categories and Tags and the Edit of
+  Status come when the pointer is anywhere on that line, also over the arrow.
 - The icons of the categories turn grey like the others when the window isn't in front.
 - Your torrents are in Spotlight: type a name, press Return, and SwiftTorrent opens with it selected. New actions there
   and in Shortcuts: Open Torrent, Show Torrent in Finder and Search Torrents. Settings > General can turn the torrents
