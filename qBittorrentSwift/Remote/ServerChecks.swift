@@ -38,6 +38,7 @@ final class ServerChecks {
             do {
                 try await engine.connect()
                 result = .connected(engine.version)
+                Servers.shared.found(engine.kind, for: server)
             } catch {
                 result = .failed(error as? RemoteError ?? .notQBittorrent)
             }
@@ -52,10 +53,12 @@ final class ServerChecks {
 }
 
 private extension RemoteServer {
-    /// The same way in, whatever the name is.
+    /// The same way in, whatever the name and the icon are.
     func reaches(_ other: RemoteServer) -> Bool {
         var other = other
         other.name = name
+        other.chosenKind = chosenKind
+        other.foundKind = foundKind
         return self == other
     }
 }

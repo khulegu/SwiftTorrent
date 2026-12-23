@@ -39,7 +39,7 @@ struct MenuBarPanel: View {
     private var computer: some View {
         Picker("Computer", selection: Binding(get: { servers.currentServer?.id }, set: { id in servers.show(servers.list.first { $0.id == id }) })) {
             Label("This Mac", systemImage: "laptopcomputer").tag(UUID?.none)
-            ForEach(servers.list) { Label($0.displayName, systemImage: "server.rack").tag(UUID?.some($0.id)) }
+            ForEach(servers.list) { Label($0.displayName, systemImage: $0.symbol).tag(UUID?.some($0.id)) }
         }
         .labelsHidden()
     }

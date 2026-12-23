@@ -364,7 +364,9 @@ final class AppModel {
     private func remoteChanged(_ remote: RemoteEngine) {
         if connection != remote.status {
             switch remote.status {
-            case .connected: log("Connected to \(remote.server.displayName), qBittorrent \(remote.version).", .info)
+            case .connected:
+                log("Connected to \(remote.server.displayName), qBittorrent \(remote.version).", .info)
+                Servers.shared.found(remote.kind, for: remote.server)
             case .failed(let error): log("No connection to \(remote.server.displayName). \(error.localizedDescription)", .warning)
             case .connecting: break
             }

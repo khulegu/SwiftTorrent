@@ -107,7 +107,7 @@ private struct TorrentListPlaceholder: View {
             switch model.connection {
             case .failed(let error):
                 ContentUnavailableView {
-                    Label("Can\u{2019}t Connect to \(server.displayName)", systemImage: "server.rack")
+                    Label("Can\u{2019}t Connect to \(server.displayName)", systemImage: server.symbol)
                 } description: {
                     Text(error.localizedDescription)
                 } actions: {
@@ -115,7 +115,7 @@ private struct TorrentListPlaceholder: View {
                 }
             default:
                 ContentUnavailableView {
-                    Label("Connecting to \(server.displayName)…", systemImage: "server.rack")
+                    Label("Connecting to \(server.displayName)…", systemImage: server.symbol)
                 } actions: {
                     ProgressView().controlSize(.small)
                 }

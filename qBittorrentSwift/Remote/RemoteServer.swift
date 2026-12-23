@@ -12,7 +12,13 @@ struct RemoteServer: Codable, Identifiable, Equatable {
     var usesAPIKey = false
     /// SHA-256 of a certificate accepted by hand, for a server that signs its own.
     var trustedCertificate: String?
+    /// Chosen by hand, nil for the one that was found.
+    var chosenKind: RemoteKind?
+    /// What the server told at the last connection. Kept, so that the icon is right without one.
+    var foundKind: RemoteKind?
 
+    var kind: RemoteKind? { chosenKind ?? foundKind }
+    var symbol: String { (kind ?? .server).symbol }
     var displayName: String { name.isEmpty ? url?.host() ?? address : name }
     var keychainItem: String { "server-\(id.uuidString)" }
 

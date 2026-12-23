@@ -25,6 +25,12 @@ struct ServerSheet: View {
                 TextField("Address", text: $server.address, prompt: Text("192.168.1.20:8080"))
                 if let problem, !isAboutPassword, certificate == nil { ProblemText(text: problem.localizedDescription) }
                 TextField("Name", text: $server.name, prompt: Text(server.url?.host() ?? "Optional"))
+                Picker("Computer", selection: $server.chosenKind) {
+                    Text(server.foundKind.map { "Automatic (\($0.label))" } ?? "Automatic").tag(RemoteKind?.none)
+                    Divider()
+                    ForEach(RemoteKind.allCases) { Label($0.label, systemImage: $0.symbol).tag(RemoteKind?.some($0)) }
+                }
+                .fixedSize()
                 Picker("Sign in with", selection: $server.usesAPIKey) {
                     Text("User name and password").tag(false)
                     Text("API key").tag(true)
@@ -77,6 +83,8 @@ struct ServerSheet: View {
             do {
                 try await engine.connect()
                 guard !Task.isCancelled else { return }
+                var server = server
+                server.foundKind = engine.kind ?? knownKind
                 servers.save(server, secret: secret, shows: showsAfterwards)
                 ServerChecks.shared.note(server, .connected(engine.version))
                 dismiss()
@@ -88,12 +96,16 @@ struct ServerSheet: View {
         }
     }
 
+    /// What was found at this address before. Another address may be another computer.
+    private var knownKind: RemoteKind? { servers.list.first { $0.id == server.id && $0.address == server.address }?.foundKind }
+
     private func trust(_ fingerprint: String) {
         server.trustedCertificate = fingerprint
         connect()
     }
 
     private func save() {
+        server.foundKind = knownKind
         servers.save(server, secret: secret, shows: showsAfterwards)
         if let problem { ServerChecks.shared.note(server, .failed(problem)) }
         dismiss()
@@ -135,7 +147,7 @@ struct ServerChoices: View {
             .keyboardShortcut(shortcut(0))
         ForEach(Array(servers.list.enumerated()), id: \.element.id) { index, server in
             Toggle(isOn: Binding(get: { current?.id == server.id }, set: { _ in if current?.id != server.id { servers.show(server) }; showWindow() })) {
-                Label(server.displayName, systemImage: "server.rack")
+                Label(server.displayName, systemImage: server.symbol)
             }
             .keyboardShortcut(shortcut(index + 1))
         }
@@ -165,7 +177,7 @@ struct ServerPicker: View {
             ServerChoices(servers: servers)
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: model.isRemote ? "server.rack" : "laptopcomputer").foregroundStyle(.secondary).frame(width: 18)
+                Image(systemName: model.isRemote ? servers.currentServer?.symbol ?? "server.rack" : "laptopcomputer").foregroundStyle(.secondary).frame(width: 18)
                 Text(model.remote?.server.displayName ?? "This Mac").fontWeight(.medium).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 4)
                 if model.isRemote {
@@ -232,7 +244,7 @@ struct ConnectionButtons: View {
 
     var body: some View {
         Button("Try Again") { model.remote?.reconnect() }
-        Button("Edit Server…") { servers.draft = model.remote?.server }
+        Button("Edit Server…") { servers.draft = servers.currentServer }
     }
 }
 

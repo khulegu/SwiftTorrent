@@ -8,6 +8,8 @@ What changed for the people who use the app, newest first.
   under Behavior is now in General and Interface.
 - Settings > Remote Servers lists the qBittorrent servers you control: whether each one answers, its version, and buttons
   to add, change, sort and remove them. Adding one there leaves the main window as it is.
+- A server has the icon of its computer: Windows, Mac, Linux or NAS. SwiftTorrent finds it out by itself, and you can
+  choose another one when you edit the server.
 - Space on a torrent file in Finder shows what is in it: the name, the full size, all the files in their folders, the
   tracker and the date.
 - The first launch asks a few short questions in a small window: the downloads folder, opening torrents and magnet links,

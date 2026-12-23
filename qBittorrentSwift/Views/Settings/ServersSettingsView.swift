@@ -44,7 +44,10 @@ struct ServersSettingsView: View {
                 }
             }
         }
-        .onAppear { servers.list.filter { $0.id != servers.currentServer?.id }.forEach(checks.checkIfNeeded) }
+        // Also when the main window changes: the server that was in it has no connection any more.
+        .onChange(of: servers.currentServer?.id, initial: true) { _, shown in
+            servers.list.filter { $0.id != shown }.forEach(checks.checkIfNeeded)
+        }
         .sheet(item: $draft) { ServerSheet(server: $0, showsAfterwards: false).environment(servers) }
         .sheet(item: $leaving) { RemoveServerDialog(server: $0).environment(servers) }
     }
@@ -72,7 +75,7 @@ private struct ServerRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "server.rack").font(.title2).foregroundStyle(.secondary).frame(width: 26).accessibilityHidden(true)
+            Image(systemName: server.symbol).font(.title2).foregroundStyle(.secondary).frame(width: 26).help(server.kind?.label ?? "").accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(server.displayName).lineLimit(1).truncationMode(.middle)
                 if server.displayName != server.address {
@@ -101,7 +104,7 @@ private struct ServerRow: View {
         switch result {
         case nil: Text("Not checked")
         case .checking: line("Connecting…", QB.lock)
-        case .connected(let version): line(version.isEmpty ? "Connected" : "Connected, qBittorrent \(version)", QB.downloading)
+        case .connected(let version): line(version.isEmpty ? "Connected" : ["Connected, qBittorrent \(version)", server.kind?.place].compactMap(\.self).joined(separator: " "), QB.downloading)
         case .failed(let error): line(error.localizedDescription, QB.error)
         }
     }
