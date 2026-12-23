@@ -77,6 +77,7 @@ final class AppModel {
     /// uncaught C++ exception, so previews get sample data. QBT_MOCK=1 does the same in a
     /// normal run, to try the interface without touching any real torrents.
     static let shared: AppModel = {
+        _ = Setup.shared   // first, see there
         let model = AppModel(engine: AppFolders.usesSampleData ? MockTorrentEngine() : LibTorrentEngine())
         model.startServices()
         return model

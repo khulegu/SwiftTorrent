@@ -130,7 +130,7 @@ struct MenuBarPanel: View {
     }
 
     private func show(_ action: () -> Void) {
-        openWindow(id: qBittorrentSwiftApp.mainWindow)
+        Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow)
         NSApp.activate()
         if !AppModel.shared.isLocked { action() }
     }

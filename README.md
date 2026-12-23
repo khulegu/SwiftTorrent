@@ -62,6 +62,7 @@ open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift 
 ```
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
+`QBT_SETUP_PAGE=3` starts the first-launch window on that page; it shows when the setting `setupDone` is off.
 `QBT_MOCK_COUNT=5000` makes that a long list that moves, to test the speed.
 
 ## Layout

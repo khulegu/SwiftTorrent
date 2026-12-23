@@ -22,6 +22,13 @@ enum OpenedItem: CaseIterable, Identifiable {
         }
     }
 
+    /// By its ID, because there can be more than one copy of the app.
+    var isOurs: Bool { app.flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier }
+
+    static func name(of app: URL) -> String {
+        FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
+    }
+
     /// macOS may ask the person first, and throws when the answer is no.
     func useThisApp() async throws {
         switch self {

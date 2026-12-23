@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A removal that could still be undone becomes final, also when a server has to hear of it first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Setup.shared.isQuitting = true
         let model = Servers.shared.current
         guard model.removal != nil else { return .terminateNow }
         model.finishRemoval()

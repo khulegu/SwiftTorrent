@@ -134,7 +134,7 @@ struct ServerChoices: View {
     }
 
     /// The window may be closed or in the Dock when the choice comes from the menu bar.
-    private func showWindow() { openWindow(id: qBittorrentSwiftApp.mainWindow) }
+    private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
 
     private func shortcut(_ index: Int) -> KeyboardShortcut? {
         isMenuBar && index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control]) : nil

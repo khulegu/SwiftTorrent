@@ -4,6 +4,11 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The first launch asks a few short questions in a small window: the downloads folder, opening torrents and magnet links,
+  your torrents from qBittorrent, notifications, how much to share, light or dark, and the menu bar. Help > Welcome to
+  SwiftTorrent shows it again.
+- New people get the Downloads folder, and torrents stop at twice as much shared as downloaded. Nothing changes for people
+  who already use the app.
 - A new icon: a white cloud on blue, with its tail in the wind. It is in the menu bar too, and on
   torrent files and unfinished downloads in Finder.
 - The search field (⌘F) also goes to a status, category, tag, tracker or torrent, and runs commands: type "mov" and

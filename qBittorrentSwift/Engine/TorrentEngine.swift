@@ -147,7 +147,7 @@ enum TorrentSettings {
 
     static var downloadPath: String {
         let stored = defaults.string(forKey: "downloadPath") ?? ""
-        return stored.isEmpty ? (NSHomeDirectory() as NSString).appendingPathComponent("Downloads/qBittorrentSwift") : stored
+        return stored.isEmpty ? (NSHomeDirectory() as NSString).appendingPathComponent("Downloads") : stored
     }
 
     // Speed

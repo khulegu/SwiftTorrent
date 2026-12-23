@@ -3,6 +3,9 @@ import SwiftUI
 
 /// Moves torrents over from the original qBittorrent.
 struct ImportSheet: View {
+    /// Settings of this app that qBittorrent's must not replace.
+    var keptSettings: Set<String> = []
+    var onImport: (Int) -> Void = { _ in }
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -50,7 +53,9 @@ struct ImportSheet: View {
         }
         .task(id: Source(folder: folder, reloads: reloads)) {
             let folder = folder
-            library = await Task.detached { QBittorrentLibrary(folder: folder) }.value
+            var found = await Task.detached { QBittorrentLibrary(folder: folder) }.value
+            found.settings.removeAll { !keptSettings.isDisjoint(with: $0.values.keys) }
+            library = found
         }
         .task {
             while !Task.isCancelled {
@@ -91,7 +96,10 @@ struct ImportSheet: View {
 
     private func startImport() {
         guard let library else { return }
+        let count = chosen.count
         model.importLibrary(library, entries: chosen, startRunning: startRunning, copySettings: copySettings)
+        dismiss()
+        onImport(count)
     }
 
     private func chooseFolder() {

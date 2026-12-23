@@ -7,7 +7,7 @@ struct DefaultAppSection: View {
     @State private var refused: [OpenedItem] = []
     @State private var isChanging = false
 
-    private var others: [OpenedItem] { OpenedItem.allCases.filter { !isOurs($0) } }
+    private var others: [OpenedItem] { OpenedItem.allCases.filter { apps[$0] == nil || !$0.isOurs } }
 
     var body: some View {
         Section {
@@ -17,7 +17,7 @@ struct DefaultAppSection: View {
                         if let app = apps[item] {
                             Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
                         }
-                        Text(apps[item].map(name) ?? "No app")
+                        Text(apps[item].map(OpenedItem.name) ?? "No app")
                     }
                 }
             }
@@ -40,7 +40,7 @@ struct DefaultAppSection: View {
 
     private func read() {
         apps = Dictionary(uniqueKeysWithValues: OpenedItem.allCases.compactMap { item in item.app.map { (item, $0) } })
-        refused.removeAll(where: isOurs)
+        refused.removeAll(where: \.isOurs)
     }
 
     private func change() {
@@ -50,18 +50,9 @@ struct DefaultAppSection: View {
             let wanted = others
             for item in wanted { try? await item.useThisApp() }
             read()
-            refused = wanted.filter { !isOurs($0) }
+            refused = wanted.filter { !$0.isOurs }
             isChanging = false
         }
-    }
-
-    /// By its ID, because there can be more than one copy of the app.
-    private func isOurs(_ item: OpenedItem) -> Bool {
-        apps[item].flatMap { Bundle(url: $0)?.bundleIdentifier } == Bundle.main.bundleIdentifier
-    }
-
-    private func name(_ app: URL) -> String {
-        FileManager.default.displayName(atPath: app.path).replacingOccurrences(of: ".app", with: "")
     }
 }
 

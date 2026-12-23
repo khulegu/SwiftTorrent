@@ -26,7 +26,7 @@ struct ContentView: View {
             ForEach(FilterField.allCases) { Text($0.rawValue).tag($0) }
         }
         .onPasteCommand(of: [UTType.plainText, UTType.url]) { _ in model.paste() }
-        .onOpenURL { model.open([$0]) }
+        .onOpenURL { if Setup.shared.isNeeded { Setup.shared.open($0) } else { model.open([$0]) } }
         .modifier(TorrentPrompts(model: model))
         .onAppear {
             let environment = ProcessInfo.processInfo.environment

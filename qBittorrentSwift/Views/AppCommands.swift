@@ -80,10 +80,17 @@ struct AppCommands: Commands {
             .disabled(model.isRemote)
         }
 
+        CommandGroup(replacing: .help) {
+            Button("Welcome to SwiftTorrent", systemImage: "hand.wave") {
+                Setup.shared.startAgain()
+                openWindow(id: qBittorrentSwiftApp.setupWindow)
+            }
+        }
+
         CommandMenu("Server") { ServerChoices(servers: servers, isMenuBar: true) }
     }
 
-    private func showWindow() { openWindow(id: qBittorrentSwiftApp.mainWindow) }
+    private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
 }
 
 /// "Use Groups" and "Group By", in the View menu and in the menu of the list's empty part, as in Finder.
