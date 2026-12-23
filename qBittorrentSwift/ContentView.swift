@@ -64,7 +64,7 @@ private struct MainPane: View {
         case .rss where !model.isRemote: RSSView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .search: SearchView().frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
-            BottomPane(isOpen: $model.showsDetailPanel, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
+            BottomPane(isOpen: $model.isDetailPaneUp, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
         }
     }
 }

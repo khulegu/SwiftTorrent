@@ -75,6 +75,7 @@ struct PosterWall: View {
         } else {
             model.selection = [id]
             anchor = id
+            model.torrentClicked()
         }
         current = id
     }

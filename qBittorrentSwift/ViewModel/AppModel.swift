@@ -130,9 +130,12 @@ final class AppModel {
     var selectedDetailTab = DetailTab(rawValue: UserDefaults.standard.string(forKey: "detailTab") ?? "") ?? .general {
         didSet { UserDefaults.standard.set(selectedDetailTab.rawValue, forKey: "detailTab") }
     }
-    var showsDetailPanel = UserDefaults.standard.object(forKey: "showsDetailPanel") as? Bool ?? true {
+    /// View > Show Details. When it is off, a click on a torrent doesn't open them either.
+    private var showsDetailPanel = UserDefaults.standard.object(forKey: "showsDetailPanel") as? Bool ?? true {
         didSet { UserDefaults.standard.set(showsDetailPanel, forKey: "showsDetailPanel") }
     }
+    /// Closed with their arrow or a drag, until the next click on a torrent.
+    private var closedDetails = false
     var torrentSort = [KeyPathComparator(\Torrent.name)] {
         didSet { sortTorrents(); listChanged() }
     }
@@ -469,7 +472,25 @@ final class AppModel {
     }
 
     /// The details open with a click on a torrent, and close when none is selected.
-    var isDetailPanelOpen: Bool { showsDetailPanel && !selectionSummary.isEmpty }
+    var isDetailPanelOpen: Bool { showsDetails && !selectionSummary.isEmpty }
+
+    /// For the menu, which turns them off for good.
+    var showsDetails: Bool {
+        get { showsDetailPanel && !closedDetails }
+        set {
+            showsDetailPanel = newValue
+            closedDetails = false
+        }
+    }
+
+    /// For the pane itself, which only closes.
+    var isDetailPaneUp: Bool {
+        get { showsDetails }
+        set { if newValue { showsDetails = true } else { closedDetails = true } }
+    }
+
+    /// Also on the row that was selected already.
+    func torrentClicked() { if closedDetails { closedDetails = false } }
 
     /// The torrents whose rows are there, from top to bottom. The posters have no groups.
     private var listedTorrents: [Torrent] { showsGroups ? open(torrentGroups) : filteredTorrents }

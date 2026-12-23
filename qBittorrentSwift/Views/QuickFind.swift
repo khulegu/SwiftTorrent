@@ -136,7 +136,7 @@ struct QuickFindAnswers {
             command("Switch Server…", "rectangle.2.swap", "⌘K") { Servers.shared.isSwitching = true },
             command("Create Torrent…", "doc.badge.gearshape", "⌘N", run: openCreator),
             command(model.alternativeSpeedLimits ? "Turn Off Alternative Speed Limits" : "Turn On Alternative Speed Limits", "tortoise", "⌥⌘L") { model.alternativeSpeedLimits.toggle() },
-            command(model.showsDetailPanel ? "Hide Details" : "Show Details", "rectangle.bottomthird.inset.filled", "⌥⌘I") { model.showsDetailPanel.toggle() }
+            command(model.showsDetails ? "Hide Details" : "Show Details", "rectangle.bottomthird.inset.filled", "⌥⌘I") { model.showsDetails.toggle() }
         ]
         commands += ListStyle.allCases.map { style in
             command("Show as \(style.label)", style.symbol) { UserDefaults.standard.set(style.rawValue, forKey: ListStyle.key) }

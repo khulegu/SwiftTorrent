@@ -275,7 +275,7 @@ struct TorrentTableView: View {
         }
         .tableStyle(.bordered(alternatesRowBackgrounds: alternatingRows))
         .font(.callout)
-        .compactTable(growing: "Name", rowHeight: 22)
+        .compactTable(growing: "Name", rowHeight: 22) { model.torrentClicked() }
     }
 
     private func row(_ torrent: Torrent) -> some TableRowContent<Torrent> {
