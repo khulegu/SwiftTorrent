@@ -71,7 +71,7 @@ private struct SidebarList: View {
             }
 
             Section(isExpanded: $isCategoriesExpanded) {
-                row("folder", "Uncategorized", .uncategorized)
+                row(Symbols.noCategory, "Uncategorized", .uncategorized)
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
                 ForEach(model.categoryNames, id: \.self) { category in
                     let depth = nestsCategories ? category.filter { $0 == "/" }.count : 0
@@ -103,11 +103,11 @@ private struct SidebarList: View {
                     }
                 }
             } header: {
-                AddingHeader(title: "Tags", help: "New Tag…", isAlwaysShown: !showsTags) { model.ask(.newTag) }
+                AddingHeader(title: "Tags", help: "New Tag…") { model.ask(.newTag) }
             }
 
             if showsTrackers {
-                Section("Trackers", isExpanded: $isTrackersExpanded) {
+                Section(isExpanded: $isTrackersExpanded) {
                     row("antenna.radiowaves.left.and.right.slash", "Without Trackers", .trackerless)
                     row("exclamationmark.triangle", "Tracker Errors", .trackerError)
                     ForEach(model.counts.trackerHosts, id: \.self) { host in
@@ -116,6 +116,8 @@ private struct SidebarList: View {
                             .tag(SidebarSelection.tracker(host))
                             .contextMenu { SidebarMenu(model: model, selection: .tracker(host)).labelStyle(.titleAndIcon) }
                     }
+                } header: {
+                    HoverHeader(title: "Trackers") {}
                 }
             }
         }
@@ -236,17 +238,16 @@ private struct SidebarList: View {
 private struct AddingHeader: View {
     let title: String
     let help: String
-    var isAlwaysShown = false
     let add: () -> Void
 
     var body: some View {
-        HoverHeader(title: title, isAlwaysShown: isAlwaysShown) {
+        HoverHeader(title: title) {
             Button(help, systemImage: "plus", action: add).labelStyle(.iconOnly).help(help)
         }
     }
 }
 
-/// A section's title with a button that is visible under the pointer.
+/// A section's title, with its chevron, and a button that is visible under the pointer.
 private struct HoverHeader<Action: View>: View {
     let title: String
     var isAlwaysShown = false
@@ -271,6 +272,7 @@ private struct HoverHeader<Action: View>: View {
 
 /// Watches the pointer over the whole row of the list. Under the pointer the list makes the title
 /// shorter to put its chevron next to it, so `onHover` on the title would leave the chevron out.
+/// It also keeps the chevron visible when the pointer is somewhere else, where the list hides it.
 private struct RowHover: NSViewRepresentable {
     @Binding var isUnderPointer: Bool
 
@@ -282,6 +284,8 @@ private struct RowHover: NSViewRepresentable {
         var changed: (Bool) -> Void = { _ in }
         private weak var row: NSView?
         private var area: NSTrackingArea?
+        private weak var chevron: NSView?
+        private var hiding: NSKeyValueObservation?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -298,7 +302,10 @@ private struct RowHover: NSViewRepresentable {
 
         private func watch() {
             let found = window == nil ? nil : sequence(first: self as NSView, next: \.superview).first { $0 is NSTableRowView }
-            guard found !== row || area == nil else { return }
+            guard found !== row || area == nil else {
+                if let found { showChevron(in: found) }
+                return
+            }
             // The old row can't tell anymore that the pointer left it.
             if row != nil { DispatchQueue.main.async { [weak self] in self?.changed(false) } }
             stop()
@@ -307,9 +314,20 @@ private struct RowHover: NSViewRepresentable {
             found.addTrackingArea(area)
             row = found
             self.area = area
+            showChevron(in: found)
+        }
+
+        private func showChevron(in row: NSView) {
+            guard let button = row.subviews.first(where: { $0.identifier == NSOutlineView.showHideButtonIdentifier }), button !== chevron else { return }
+            chevron = button
+            hiding = button.observe(\.isHidden, options: .initial) { button, _ in
+                MainActor.assumeIsolated { if button.isHidden { button.isHidden = false } }
+            }
         }
 
         func stop() {
+            hiding = nil
+            chevron = nil
             if let area { row?.removeTrackingArea(area) }
             row = nil
             area = nil
