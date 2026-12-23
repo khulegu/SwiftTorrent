@@ -13,7 +13,7 @@ final class Servers {
     private(set) var current: AppModel
     /// The server in the dialog, new or not.
     var draft: RemoteServer?
-    /// The small panel of ⌘K.
+    /// ⌘K was pressed: the picker in the sidebar opens its menu and sets this back.
     var isSwitching = false
 
     @ObservationIgnored private let local: AppModel

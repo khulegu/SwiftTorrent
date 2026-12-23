@@ -90,7 +90,7 @@ struct AppCommands: Commands {
             Button("Licenses", systemImage: "doc.text") { openWindow(id: qBittorrentSwiftApp.licensesWindow) }
         }
 
-        CommandMenu("Server") { ServerChoices(servers: servers, isMenuBar: true) }
+        CommandMenu("Server") { ServerChoices(servers: servers) }
     }
 
     private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
