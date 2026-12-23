@@ -767,16 +767,37 @@ final class AppModel {
         torrents.contains { $0.infoHashV1 == entry.id || (!$0.infoHashV2.isEmpty && $0.infoHashV2.hasPrefix(entry.id)) }
     }
 
-    func importLibrary(_ library: QBittorrentLibrary, entries: [QBittorrentLibrary.Entry], startRunning: Bool, copySettings: Bool) {
-        // Settings first, so the torrents start under the right limits.
-        if copySettings {
-            for setting in library.settings {
-                for (key, value) in setting.values where key != "useAltSpeedLimits" { UserDefaults.standard.set(value, forKey: key) }
-                if let alternative = setting.values["useAltSpeedLimits"] as? Bool { alternativeSpeedLimits = alternative }
+    /// Without what is here already. Settings always stay, they may differ.
+    func missing(from library: QBittorrentLibrary) -> QBittorrentLibrary {
+        var library = library
+        library.entries.removeAll(where: isInList)
+        library.categories = library.categories.filter { !categoryNames.contains($0.key) }
+        library.tags.removeAll(where: tagNames.contains)
+        library.plugins.removeAll(where: search.isInstalled)
+        return library
+    }
+
+    func importLibrary(_ library: QBittorrentLibrary, parts: Set<QBittorrentLibrary.Part>, startRunning: Bool) {
+        // Settings first, so the torrents start under the right limits, and only through the right connection.
+        if parts.contains(.settings) {
+            for (key, value) in library.settings.flatMap({ Array($0.values) }) {
+                switch key {
+                case "useAltSpeedLimits": if let isOn = value as? Bool { alternativeSpeedLimits = isOn }
+                case "bannedPeers": UserDefaults.standard.set(Set(TorrentSettings.bannedPeers + (value as? String ?? "").components(separatedBy: "\n")).sorted().joined(separator: "\n"), forKey: key)
+                default: UserDefaults.standard.set(value, forKey: key)
+                }
             }
             engine.reloadSettings()
+            fetchExtraTrackers()
+            if let folder = library.feedsFolder { rss.importFromQBittorrent(folder, rulesOff: true) }
         }
-        engine.importTorrents(entries, categories: library.categories, tags: library.tags, startRunning: startRunning)
+        if parts.contains(.plugins) { search.bring(library.plugins, disabled: library.disabledPlugins) }
+        var entries = parts.contains(.torrents) ? library.entries : []
+        let bringsCategories = parts.contains(.categories)
+        if !bringsCategories {
+            for index in entries.indices { entries[index].category = ""; entries[index].tags = [] }
+        }
+        engine.importTorrents(entries, categories: bringsCategories ? library.categories : [:], tags: bringsCategories ? library.tags : [], startRunning: startRunning)
         sidebar.showAll()
         showsImport = false
     }

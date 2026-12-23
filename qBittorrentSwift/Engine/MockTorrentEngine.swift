@@ -95,6 +95,13 @@ final class MockTorrentEngine: TorrentEngine {
         onChange?()
     }
     func allTagNames() -> [String] { Array(tags) }
+    /// The torrents themselves need the real engine.
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {
+        self.categories.merge(categories) { own, _ in own }
+        self.tags.formUnion(tags)
+        onChange?()
+    }
+
     func createTag(_ name: String) { tags.insert(name); onChange?() }
     func deleteTag(_ name: String) {
         tags.remove(name)

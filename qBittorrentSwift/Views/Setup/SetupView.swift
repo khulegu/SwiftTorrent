@@ -86,7 +86,7 @@ private struct SetupFooter: View {
     let setup: Setup
     let finish: () -> Void
     @State private var isAsking = false
-    @State private var isImporting = false
+    @Environment(AppModel.self) private var model
     /// Changes when the app comes to the front, because another app may have changed it.
     @State private var opensTorrents = OpenedItem.allCases.allSatisfy(\.isOurs)
 
@@ -103,15 +103,12 @@ private struct SetupFooter: View {
             Button(title, action: go)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
+                .disabled(setup.page == .move && asks && (setup.chosenParts.isEmpty || setup.isQBittorrentRunning))
         }
         .controlSize(.large)
-        .disabled(isAsking)
+        .disabled(isAsking || !setup.hasLooked)
         .padding(.horizontal, 24)
         .padding(.bottom, 20)
-        .sheet(isPresented: $isImporting) {
-            // The folder was a question of its own, two pages ago.
-            ImportSheet(keptSettings: ["downloadPath"]) { count in setup.didImport(count); setup.go(1) }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             opensTorrents = OpenedItem.allCases.allSatisfy(\.isOurs)
             Task { await setup.readNotifications() }
@@ -122,7 +119,7 @@ private struct SetupFooter: View {
     private var asks: Bool {
         switch setup.page {
         case .links: !opensTorrents
-        case .move: setup.imported == nil
+        case .move: setup.brought == nil && setup.library != nil
         case .notifications: setup.notifications == .notDetermined || setup.notifications == nil
         default: false
         }
@@ -132,7 +129,7 @@ private struct SetupFooter: View {
         switch setup.page {
         case .hello: "Get Started"
         case .links where asks: "Use SwiftTorrent"
-        case .move where asks: "Choose…"
+        case .move where asks: "Bring Them"
         case .notifications where asks: "Turn On"
         case .ready: "Open SwiftTorrent"
         default: "Continue"
@@ -147,7 +144,7 @@ private struct SetupFooter: View {
                 for item in OpenedItem.allCases where !item.isOurs { try? await item.useThisApp() }
                 opensTorrents = OpenedItem.allCases.allSatisfy(\.isOurs)
             }
-        case .move where asks: isImporting = true
+        case .move where asks: setup.bring(to: model)
         case .notifications where asks: ask { await setup.turnOnNotifications() }
         case .ready: finish()
         default: setup.go(1)

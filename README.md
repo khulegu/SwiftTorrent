@@ -12,9 +12,10 @@ Remaining work is tracked in [BACKLOG.md](BACKLOG.md).
 
 ## Moving from qBittorrent
 
-**File > Import from qBittorrent…** brings over torrents with their progress, categories,
-tags, limits and upload totals, and the matching settings if you want them. The downloaded
-files stay where they are, and qBittorrent's own data is only read. Quit qBittorrent first,
+The first launch asks for it, and **File > Import from qBittorrent…** does it later: torrents with
+their progress, limits and upload totals, categories and tags, the matching settings with RSS feeds
+and rules, and search plugins. The proxy's password doesn't come along, and "remove the torrent and
+its files" at the seeding limit becomes "stop". The downloaded files stay where they are, and qBittorrent's own data is only read. Quit qBittorrent first,
 and don't run the same torrent in both apps at once.
 
 ## Controlling other computers
@@ -64,7 +65,8 @@ open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift 
 ```
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
-`QBT_SETUP_PAGE=3` starts the first-launch window on that page; it shows when the setting `setupDone` is off.
+`QBT_SETUP_PAGE=1` starts the first-launch window on that page; it shows when the setting `setupDone` is off.
+`QBT_IGNORE_QBITTORRENT=1` lets you try the import while qBittorrent runs.
 `QBT_SPOTLIGHT=1` puts the sample torrents in Spotlight, which otherwise only gets real ones.
 `QBT_MOCK_COUNT=5000` makes that a long list that moves, to test the speed.
 

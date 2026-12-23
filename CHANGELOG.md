@@ -4,6 +4,11 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The first launch has a page to move from qBittorrent, right after the welcome: torrents, categories and tags, settings, and
+  search plugins, each with a checkbox. The next pages then already have your answers from qBittorrent.
+- Many more settings come along from qBittorrent: folders, the network interface (VPN), the proxy without its password, blocked
+  addresses, the speed schedule, the queue, seeding limits, extra trackers, and RSS feeds with their rules (these stay off).
+  File > Import from qBittorrent brings them too, also when there are no new torrents.
 - ⌘K opens a small panel to switch between this Mac and your servers: type a part of a name, or use the arrow keys, and
   press Return. It shows how each server is doing. ⌘1 is this Mac, ⌘2 the first server, and so on (they were ⌃⌘1, ⌃⌘2).
   The tabs in the details are ⌃⌘1 to ⌃⌘6 now.

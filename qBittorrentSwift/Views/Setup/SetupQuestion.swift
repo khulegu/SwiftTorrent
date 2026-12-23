@@ -13,7 +13,7 @@ struct SetupQuestion: View {
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 60)
+        .padding(.horizontal, setup.page == .move ? 32 : 60)
         .padding(.top, 20)
     }
 
@@ -22,7 +22,7 @@ struct SetupQuestion: View {
         case .hello: "Welcome to SwiftTorrent"
         case .folder: "Where should downloads go?"
         case .links: "Open torrents with SwiftTorrent?"
-        case .move: "Bring your torrents from qBittorrent?"
+        case .move: setup.brought == nil ? "Move from qBittorrent?" : "Moved from qBittorrent"
         case .notifications: "Hear when a download is finished?"
         case .share: "How much should you share?"
         case .look: "Light or dark?"
@@ -36,7 +36,9 @@ struct SetupQuestion: View {
         case .hello: "A torrent app made for the Mac. A few short questions, and you are ready."
         case .folder: "You can still choose another folder for each torrent."
         case .links: "Click a magnet link in your browser, or a torrent file in Finder, and it opens here."
-        case .move: "\(counted(setup.imported ?? setup.found, "torrent")) on this Mac.\nThe progress, categories and tags come along. The files stay where they are."
+        case .move where setup.brought != nil:
+            setup.chosenParts.contains(.settings) ? "The next pages already have your answers from there. Just check them." : "Your files stay where they are, and qBittorrent isn\u{2019}t changed."
+        case .move: "Choose what comes along. Your files stay where they are, and qBittorrent isn\u{2019}t changed."
         case .notifications: "macOS shows a message, also when the window is closed. A click on it shows the file in Finder."
         case .share: "A torrent also sends the file to other people. That keeps it alive.\nShare only what you are allowed to share."
         case .look: "This window changes at once, so you see what you get."
@@ -51,7 +53,7 @@ struct SetupQuestion: View {
         case .hello: EmptyView()
         case .folder: FolderChoices()
         case .links: LinksAnswer()
-        case .move: if let count = setup.imported { SetupDone(text: "\(counted(count, "torrent")) added") }
+        case .move: MoveAnswer(setup: setup)
         case .notifications: NotificationsAnswer(status: setup.notifications)
         case .share: ShareChoices()
         case .look: LookChoices()
@@ -178,6 +180,84 @@ private struct MenuBarChoices: View {
 private struct SetupDone: View {
     let text: String
     var body: some View { Label(text, systemImage: "checkmark").fontWeight(.medium).foregroundStyle(QB.downloading) }
+}
+
+/// A card for each thing that qBittorrent has.
+private struct MoveAnswer: View {
+    @Bindable var setup: Setup
+    @Environment(AppModel.self) private var model
+    @State private var isChoosing = false
+
+    var body: some View {
+        Group {
+            if let brought = setup.brought {
+                VStack(spacing: 5) {
+                    SetupDone(text: "\(brought.formatted(.list(type: .and))) added")
+                    if let note = setup.noteAfterMove { Text(note).foregroundStyle(.secondary) }
+                }
+            } else if setup.isQBittorrentRunning {
+                QuitQBittorrentWarning().multilineTextAlignment(.leading).frame(width: 520)
+            } else if let library = setup.library {
+                HStack(spacing: 8) {
+                    ForEach(library.parts, id: \.self) { part in card(part, of: library) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: CGFloat(library.parts.count) * 200)
+                Button("Choose One by One…") { isChoosing = true }.buttonStyle(.link).padding(.top, 5)
+            }
+        }
+        .watchesQBittorrent($setup.isQBittorrentRunning) { Task { await setup.readQBittorrent(for: model) } }
+        .sheet(isPresented: $isChoosing) {
+            ImportSheet(parts: setup.chosenParts) { setup.didBring($0, $1) }.multilineTextAlignment(.leading)
+        }
+    }
+
+    private func card(_ part: QBittorrentLibrary.Part, of library: QBittorrentLibrary) -> some View {
+        let isOn = setup.chosenParts.contains(part)
+        return Toggle(isOn: Binding(get: { isOn }, set: { if $0 { setup.chosenParts.insert(part) } else { setup.chosenParts.remove(part) } })) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(part.label).fontWeight(.medium)
+                Text(note(part, of: library)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .padding(.leading, 5)
+        }
+        .toggleStyle(CardCheckbox())
+        .help(part == .settings ? library.settingsText : "")
+    }
+
+    private func note(_ part: QBittorrentLibrary.Part, of library: QBittorrentLibrary) -> String {
+        switch part {
+        case .torrents: "\(library.entries.count.formatted()), with progress"
+        case .categories: library.summary([.categories]).joined(separator: ", ")
+        case .settings: "\(library.settings.count): " + library.settings.map(\.label.lowercasedFirst).joined(separator: ", ")
+        case .plugins: SearchStore.python == nil ? "\(library.plugins.count), need Python" : String(library.plugins.count)
+        }
+    }
+}
+
+/// A checkbox that is a card, like the choices of the other pages.
+private struct CardCheckbox: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 4) {
+                Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square")
+                    .font(.title3)
+                    .foregroundStyle(configuration.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                    .accessibilityHidden(true)
+                configuration.label
+                Spacer(minLength: 0)
+            }
+            .multilineTextAlignment(.leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 42, maxHeight: .infinity)
+            .background(configuration.isOn ? AnyShapeStyle(.tint.opacity(0.11)) : AnyShapeStyle(.quinary), in: .rect(cornerRadius: 11))
+            .overlay { if configuration.isOn { RoundedRectangle(cornerRadius: 11).strokeBorder(.tint, lineWidth: 1.5) } }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
 }
 
 private struct LinksAnswer: View {
