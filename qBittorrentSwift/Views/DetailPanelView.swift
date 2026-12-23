@@ -15,6 +15,13 @@ struct DetailPanelView: View {
             .fixedSize()
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity)
+            .overlay(alignment: .trailing) {
+                Button("Hide Details", systemImage: "chevron.down") { model.showsDetailPanel = false }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.borderless)
+                    .help("Hide the details (⌥⌘I)")
+                    .padding(.trailing, 12)
+            }
 
             DetailTabContent()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

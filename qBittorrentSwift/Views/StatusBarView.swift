@@ -19,6 +19,7 @@ struct StatusBarView: View {
                       isAlternative: model.alternativeSpeedLimits)
             SpeedMenu(direction: .upload, speed: model.globalUpSpeed, total: model.globalUpSession,
                       isAlternative: model.alternativeSpeedLimits)
+            if !model.showsDetailPanel, model.sidebar.page == nil { ShowDetailsButton(model: model) }
         }
         .foregroundStyle(.secondary)
         .font(.callout)
@@ -27,6 +28,20 @@ struct StatusBarView: View {
         .frame(height: 28)
         .background(.bar)
         .overlay(alignment: .top) { Divider() }
+    }
+}
+
+/// The way back for details that were hidden with their button or dragged shut.
+private struct ShowDetailsButton: View {
+    let model: AppModel
+
+    var body: some View {
+        let hasTorrent = !model.selectionSummary.isEmpty
+        Button("Show Details", systemImage: "rectangle.bottomthird.inset.filled") { model.showsDetailPanel = true }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .disabled(!hasTorrent)
+            .help(hasTorrent ? "Show the details (⌥⌘I)" : "Select a torrent to see its details")
     }
 }
 

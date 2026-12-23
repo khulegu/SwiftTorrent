@@ -58,19 +58,13 @@ private struct MainPane: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        @Bindable var model = model
+
         switch model.sidebar.page {
         case .rss where !model.isRemote: RSSView().frame(maxWidth: .infinity, maxHeight: .infinity)
         case .search: SearchView().frame(maxWidth: .infinity, maxHeight: .infinity)
         default:
-            VSplitView {
-                TorrentListPane()
-                    .frame(minHeight: 160)
-                if model.isDetailPanelOpen {
-                    DetailPanelView()
-                        .frame(minHeight: 220)
-                        .keepsPaneHeight("detailPanelHeight", initial: 300)
-                }
-            }
+            BottomPane(isOpen: $model.showsDetailPanel, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
         }
     }
 }
@@ -82,7 +76,6 @@ private struct TorrentListPane: View {
     @AppStorage(ListStyle.key) private var style = ListStyle.list
 
     var body: some View {
-        // Not a Group: the split view would see a new pane, and forget the height of the details.
         ZStack {
             switch style {
             case .list: TorrentTableView()
