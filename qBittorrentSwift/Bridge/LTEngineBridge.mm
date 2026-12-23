@@ -626,6 +626,29 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     }
 }
 
+- (NSArray<LTFileInfo *> *)filesOf:(lt::torrent_handle const &)h info:(lt::torrent_info const &)ti {
+    NSMutableArray<LTFileInfo *> *files = [NSMutableArray array];
+    lt::file_storage const &fs = ti.files();
+    std::vector<std::int64_t> progress;
+    h.file_progress(progress);
+    std::vector<lt::download_priority_t> prios = h.get_file_priorities();
+    std::vector<int> pieceAvail;
+    h.piece_availability(pieceAvail);
+    for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
+        int idx = static_cast<int>(i);
+        LTFileInfo *f = [LTFileInfo new];
+        f.path = str(displayPath(fs.file_path(i)));
+        f.size = fs.file_size(i);
+        f.isPadding = fs.pad_file_at(i);
+        std::int64_t done = idx < (int)progress.size() ? progress[idx] : 0;
+        f.progress = f.size > 0 ? (double)done / (double)f.size : 0.0;
+        f.priority = idx < (int)prios.size() ? static_cast<int>(prios[idx]) : 4;
+        f.availability = fileAvailability(fs, i, pieceAvail, f.progress);
+        [files addObject:f];
+    }
+    return files;
+}
+
 - (LTSessionSnapshot *)refreshWithFilesFor:(NSSet<NSString *> *)fileHashes trackers:(BOOL)withTrackers {
     LTSessionSnapshot *snap = [LTSessionSnapshot new];
     snap.torrents = @[];
@@ -746,35 +769,17 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         t.completedTime = (int64_t)st.completed_time;
         t.connectionsCurrent = st.num_connections;
         t.connectionsLimit = st.connections_limit;
-        if (withTrackers) {
+        bool const inFocus = [fileHashes containsObject:hash];
+        if (withTrackers || inFocus) {
             t.downloadLimit = h.download_limit();
             t.uploadLimit = h.upload_limit();
         }
 
-        if (ti && [fileHashes containsObject:hash]) {
-            NSMutableArray<LTFileInfo *> *files = [NSMutableArray array];
-            lt::file_storage const &fs = ti->files();
-            std::vector<std::int64_t> progress;
-            h.file_progress(progress);
-            std::vector<lt::download_priority_t> prios = h.get_file_priorities();
-            std::vector<int> pieceAvail;
-            h.piece_availability(pieceAvail);
-            for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
-                int idx = static_cast<int>(i);
-                LTFileInfo *f = [LTFileInfo new];
-                f.path = str(displayPath(fs.file_path(i)));
-                f.size = fs.file_size(i);
-                f.isPadding = fs.pad_file_at(i);
-                std::int64_t done = idx < (int)progress.size() ? progress[idx] : 0;
-                f.progress = f.size > 0 ? (double)done / (double)f.size : 0.0;
-                f.priority = idx < (int)prios.size() ? static_cast<int>(prios[idx]) : 4;
-                f.availability = fileAvailability(fs, i, pieceAvail, f.progress);
-                [files addObject:f];
-            }
-            t.files = files;
+        if (ti && inFocus) {
+            t.files = [self filesOf:h info:*ti];
         }
 
-        if (withTrackers || [fileHashes containsObject:hash]) {
+        if (withTrackers || inFocus) {
             NSMutableArray<LTTrackerInfo *> *trackers = [NSMutableArray array];
             for (lt::announce_entry const &ae : h.trackers()) {
                 LTTrackerInfo *tr = [LTTrackerInfo new];

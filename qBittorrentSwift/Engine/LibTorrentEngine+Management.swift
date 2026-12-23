@@ -13,6 +13,7 @@ extension LibTorrentEngine {
             updateTorrent(hash) { $0.finishPath = path }
         } else if torrent.savePath != path {
             bridge.setLocation(hash, path: path)
+            pollSoon()
         }
     }
 
@@ -70,16 +71,15 @@ extension LibTorrentEngine {
     // MARK: Trackers, web seeds, peers
 
     func setTrackers(_ id: Torrent.ID, _ trackers: [TrackerEdit]) {
-        guard let hash = hash(for: id) else { return }
-        bridge.setTrackers(hash, urls: trackers.map(\.url), tiers: trackers.map { NSNumber(value: $0.tier) })
+        command(id) { bridge.setTrackers($0, urls: trackers.map(\.url), tiers: trackers.map { NSNumber(value: $0.tier) }) }
     }
 
     func reannounce(_ id: Torrent.ID, trackers: [String]) {
-        if let hash = hash(for: id) { bridge.reannounce(hash, trackers: trackers) }
+        command(id) { bridge.reannounce($0, trackers: trackers) }
     }
 
-    func addWebSeeds(_ id: Torrent.ID, urls: [String]) { if let hash = hash(for: id) { bridge.addWebSeeds(hash, urls: urls) } }
-    func removeWebSeeds(_ id: Torrent.ID, urls: [String]) { if let hash = hash(for: id) { bridge.removeWebSeeds(hash, urls: urls) } }
+    func addWebSeeds(_ id: Torrent.ID, urls: [String]) { command(id) { bridge.addWebSeeds($0, urls: urls) } }
+    func removeWebSeeds(_ id: Torrent.ID, urls: [String]) { command(id) { bridge.removeWebSeeds($0, urls: urls) } }
 
     func addPeers(_ id: Torrent.ID, addresses: [String]) -> Int {
         hash(for: id).map { bridge.addPeers($0, addresses: addresses) } ?? 0
@@ -103,12 +103,13 @@ extension LibTorrentEngine {
     }
 
     func setFilePriorities(_ id: Torrent.ID, indices: [Int], priority: FilePriority) {
-        guard let hash = hash(for: id) else { return }
-        for index in indices { bridge.setFilePriority(hash, fileIndex: Int32(index), priority: Int32(Self.priorityValue(priority))) }
+        command(id) { hash in
+            for index in indices { bridge.setFilePriority(hash, fileIndex: Int32(index), priority: Int32(Self.priorityValue(priority))) }
+        }
     }
 
     func renameFile(_ id: Torrent.ID, index: Int, path: String) {
-        if let hash = hash(for: id) { bridge.renameFile(hash, fileIndex: Int32(index), toPath: path) }
+        command(id) { bridge.renameFile($0, fileIndex: Int32(index), toPath: path) }
     }
 
     // MARK: Metadata before adding

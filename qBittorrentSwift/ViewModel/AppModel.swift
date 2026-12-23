@@ -105,6 +105,8 @@ final class AppModel {
     var selection = Set<Torrent.ID>() {
         didSet { selectionChanged() }
     }
+    @ObservationIgnored private var detailsShown: Torrent.ID?
+    @ObservationIgnored private var isLoadingDetails = false
     var sidebar = SidebarState() {
         didSet { listChanged() }
     }
@@ -244,6 +246,7 @@ final class AppModel {
     @ObservationIgnored private var justFinished: [String: Int] = [:]
     @ObservationIgnored private let system = SystemIntegration()
     @ObservationIgnored private var updates = 0
+    @ObservationIgnored private var recordedAt = ContinuousClock.now - .seconds(1)
     @ObservationIgnored private var scheduleWasActive: Bool?
 
     // Status-bar conveniences kept stable so views don't change with the engine swap.
@@ -331,7 +334,14 @@ final class AppModel {
         showTorrents()
         PosterStore.shared.update(torrents)
         stats = engine.stats
-        if let remote { remoteChanged(remote) } else { recorder.add(download: stats.downloadSpeed, upload: stats.uploadSpeed) }
+        // A change by hand comes in between, and isn't one of the seconds that are counted.
+        let isNewSecond = recordedAt.duration(to: .now) > .milliseconds(800)
+        if let remote {
+            remoteChanged(remote)
+        } else if isNewSecond {
+            recorder.add(download: stats.downloadSpeed, upload: stats.uploadSpeed)
+            recordedAt = .now
+        }
         if selectedDetailTab == .speed && (updates % speedPeriod.step == 0 || speedHistory.isEmpty) { speedHistory = samples() }
 
         var categories = Set(torrents.map(\.category)).subtracting([""]).union(engine.allCategoryNames())
@@ -353,7 +363,7 @@ final class AppModel {
         if folders != categoryFolders { categoryFolders = folders }
         if let slowUntil, slowUntil <= .now { alternativeSpeedLimits = false }
         applyAltSpeedSchedule()
-        runPendingActions()
+        runPendingActions(isNewSecond: isNewSecond)
         system.update(torrents: torrents, stats: stats)
         if updates % 10 == 0 { updateFreeDiskSpace() }
         if updates % 5 == 0 { SpotlightIndex.shared.update(torrents) }
@@ -415,9 +425,27 @@ final class AppModel {
     }
 
     private func selectionChanged() {
-        engine.setDetailFocus(selectedTorrent?.id)
+        let shown = selectedTorrent?.id
+        engine.setDetailFocus(shown)
         let summary = summary(of: selection)
         if summary != selectionSummary { selectionSummary = summary }
+        if shown != detailsShown {
+            detailsShown = shown
+            loadDetails()
+        }
+    }
+
+    /// The engine's next poll can be a second away, and the list of files would be empty until then.
+    /// One at a time, for who runs through the list with the arrow keys. A server is asked by its own engine.
+    private func loadDetails() {
+        guard let id = detailsShown, !isLoadingDetails, !isRemote else { return }
+        isLoadingDetails = true
+        engine.loadDetails(id) { [weak self] in
+            guard let self else { return }
+            isLoadingDetails = false
+            showTorrents()
+            if detailsShown != id { loadDetails() }
+        }
     }
 
     /// Like qBittorrent, the scheduler acts when a period begins or ends. Between those times
@@ -1078,14 +1106,14 @@ final class AppModel {
 
     /// Runs what waited for a torrent: a new one has to be in the list, and a finished one has
     /// to be in its final folder, under its final name.
-    private func runPendingActions() {
+    private func runPendingActions(isNewSecond: Bool) {
         guard !justAdded.isEmpty || !justFinished.isEmpty else { return }
         for torrent in torrents {
             if justAdded.remove(torrent.hash) != nil {
                 Automation.torrentAdded(torrent)
                 if torrent.hasMetadata { Automation.metadataKnown(torrent, data: engine.torrentData(torrent.id)) }
             }
-            guard let quiet = justFinished[torrent.hash] else { continue }
+            guard isNewSecond, let quiet = justFinished[torrent.hash] else { continue }
             guard torrent.finishPath == nil, torrent.state != .moving, torrent.state != .checking else { justFinished[torrent.hash] = 0; continue }
             justFinished[torrent.hash] = quiet + 1
             guard quiet >= 2 else { continue }

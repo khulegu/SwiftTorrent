@@ -33,6 +33,7 @@ final class LibTorrentEngine: TorrentEngine {
 
     private let pollQueue = DispatchQueue(label: "qBittorrentSwift.poll", qos: .userInitiated)
     private var pollInFlight = false
+    private var isPollWanted = false
     private var pollSequence = 0
     /// Hash → the newest poll started before its removal. A snapshot from that poll or an
     /// earlier one may still list the torrent, and must not resurrect it in the UI.
@@ -162,15 +163,20 @@ final class LibTorrentEngine: TorrentEngine {
 
     /// Kicks off one poll on the background queue. If the previous one hasn't come back yet
     /// (a huge session, a stalled disk) this tick is skipped rather than queued behind it.
-    private func tick() {
-        guard !pollInFlight else { return }
+    /// An extra poll, right after a command, is not one of the seconds that are counted.
+    private func tick(isExtra: Bool = false) {
+        guard !pollInFlight else {
+            // The one on its way may have begun before the command.
+            if isExtra { pollSoon() }
+            return
+        }
         pollInFlight = true
         pollSequence += 1
         let sequence = pollSequence
         // Fetch the (potentially large) peer list only for the torrent on screen.
         let focusHash = detailFocus.flatMap { hash(for: $0) }
         // Trackers and limits change rarely and cost a call per torrent.
-        let withTrackers = sequence < 3 || sequence % 5 == 0 || byHash.count < 50
+        let withTrackers = isExtra || sequence < 3 || sequence % 5 == 0 || byHash.count < 50
 
         pollQueue.async { [weak self, bridge] in
             let snapshot = bridge.refreshWithFiles(for: focusHash.map { [$0] } ?? [], trackers: withTrackers)
@@ -179,12 +185,30 @@ final class LibTorrentEngine: TorrentEngine {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.pollInFlight = false
-                self.apply(snapshot, sequence: sequence, peers: peers, detail: detail, focusHash: focusHash)
+                self.apply(snapshot, sequence: sequence, isExtra: isExtra, peers: peers, detail: detail, focusHash: focusHash)
             }
         }
     }
 
-    private func apply(_ snapshot: LTSessionSnapshot, sequence: Int, peers: [LTPeerInfo]?, detail: LTTorrentDetail?, focusHash: String?) {
+    /// Shows what a command did without waiting for the next poll. Many commands at once make one poll.
+    func pollSoon() {
+        guard !isPollWanted else { return }
+        isPollWanted = true
+        // libtorrent carries out a command on its own thread, a moment later.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            self?.isPollWanted = false
+            self?.tick(isExtra: true)
+        }
+    }
+
+    /// Something for libtorrent to do with one torrent.
+    func command(_ id: Torrent.ID, _ body: (String) -> Void) {
+        guard let hash = hash(for: id) else { return }
+        body(hash)
+        pollSoon()
+    }
+
+    private func apply(_ snapshot: LTSessionSnapshot, sequence: Int, isExtra: Bool, peers: [LTPeerInfo]?, detail: LTTorrentDetail?, focusHash: String?) {
         stats = SessionStats(dhtNodes: snapshot.dhtNodes,
                              downloadSpeed: snapshot.downloadRate,
                              downloadSession: snapshot.totalDownload,
@@ -235,16 +259,7 @@ final class LibTorrentEngine: TorrentEngine {
         order = newOrder
 
         if let hash = focusHash, let peers, var torrent = byHash[hash] {
-            torrent.peers = peers.map {
-                Peer(ip: $0.ip, port: Int($0.port), countryFlag: "", connection: $0.connection,
-                     flags: $0.flags, client: $0.client, progress: $0.progress,
-                     downSpeed: $0.downSpeed, upSpeed: $0.upSpeed,
-                     downloaded: $0.downloaded, uploaded: $0.uploaded)
-            }
-            if let detail {
-                torrent.webSeeds = detail.webSeeds
-                torrent.pieceMap = PieceMap(states: detail.pieceStates, peers: detail.pieceAvailability)
-            }
+            Self.apply(peers, detail, to: &torrent)
             byHash[hash] = torrent
         }
 
@@ -252,16 +267,31 @@ final class LibTorrentEngine: TorrentEngine {
 
         enforceSeedingLimits()
 
-        recordSpeedSample(download: snapshot.downloadRate, upload: snapshot.uploadRate)
+        if !isExtra {
+            recordSpeedSample(download: snapshot.downloadRate, upload: snapshot.uploadRate)
 
-        ticks += 1
-        if ticks % 15 == 0 {
-            bridge.saveAllResumeData()
-            saveTotals()
+            ticks += 1
+            if ticks % 15 == 0 {
+                bridge.saveAllResumeData()
+                saveTotals()
+            }
         }
 
         onChange?()
         if !snapshot.events.isEmpty { handle(snapshot.events) }
+    }
+
+    private static func apply(_ peers: [LTPeerInfo], _ detail: LTTorrentDetail?, to torrent: inout Torrent) {
+        torrent.peers = peers.map {
+            Peer(ip: $0.ip, port: Int($0.port), countryFlag: "", connection: $0.connection,
+                 flags: $0.flags, client: $0.client, progress: $0.progress,
+                 downSpeed: $0.downSpeed, upSpeed: $0.upSpeed,
+                 downloaded: $0.downloaded, uploaded: $0.uploaded)
+        }
+        if let detail {
+            torrent.webSeeds = detail.webSeeds
+            torrent.pieceMap = PieceMap(states: detail.pieceStates, peers: detail.pieceAvailability)
+        }
     }
 
     private func apply(_ info: LTTorrentInfo, to torrent: inout Torrent) {
@@ -440,6 +470,7 @@ final class LibTorrentEngine: TorrentEngine {
 
         if isFile { bridge.addTorrentFile(source, options: opts) }
         else { bridge.addMagnet(source, options: opts) }
+        pollSoon()
     }
 
     /// Data that is already in its final place is used there, not downloaded again elsewhere.
@@ -447,11 +478,11 @@ final class LibTorrentEngine: TorrentEngine {
         paths.contains { FileManager.default.fileExists(atPath: (folder as NSString).appendingPathComponent($0)) }
     }
 
-    func pause(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.pause(hash) } }
-    func resume(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.resume(hash) } }
-    func forceStart(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.forceStart(hash) } }
-    func forceRecheck(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.forceRecheck(hash) } }
-    func forceReannounce(_ id: Torrent.ID) { if let hash = hash(for: id) { bridge.forceReannounce(hash) } }
+    func pause(_ id: Torrent.ID) { command(id) { bridge.pause($0) } }
+    func resume(_ id: Torrent.ID) { command(id) { bridge.resume($0) } }
+    func forceStart(_ id: Torrent.ID) { command(id) { bridge.forceStart($0) } }
+    func forceRecheck(_ id: Torrent.ID) { command(id) { bridge.forceRecheck($0) } }
+    func forceReannounce(_ id: Torrent.ID) { command(id) { bridge.forceReannounce($0) } }
 
     func remove(_ id: Torrent.ID, files: RemovedFiles) {
         guard let hash = hash(for: id) else { return }
@@ -475,9 +506,9 @@ final class LibTorrentEngine: TorrentEngine {
         move(hash, to: path)
         changed()
     }
-    func setSequential(_ id: Torrent.ID, enabled: Bool) { if let hash = hash(for: id) { bridge.setSequential(hash, enabled: enabled) } }
-    func setDownloadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { if let hash = hash(for: id) { bridge.setDownloadLimit(hash, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
-    func setUploadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { if let hash = hash(for: id) { bridge.setUploadLimit(hash, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
+    func setSequential(_ id: Torrent.ID, enabled: Bool) { command(id) { bridge.setSequential($0, enabled: enabled) } }
+    func setDownloadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { command(id) { bridge.setDownloadLimit($0, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
+    func setUploadLimit(_ id: Torrent.ID, bytesPerSecond: Int) { command(id) { bridge.setUploadLimit($0, bytesPerSecond: Int32(clamping: bytesPerSecond)) } }
 
     func toggleFileSelection(torrentID: Torrent.ID, fileID: TorrentFile.ID) {
         guard let node = hash(for: torrentID).flatMap({ trees[$0] })?.file(fileID) else { return }
@@ -515,22 +546,42 @@ final class LibTorrentEngine: TorrentEngine {
             for (index, item) in bridge.files(for: hash).enumerated() where item.path.hasPrefix(old + "/") {
                 bridge.renameFile(hash, fileIndex: Int32(index), toPath: new + item.path.dropFirst(old.count))
             }
+            pollSoon()
             return
         }
         let parent = (file.relativePath as NSString).deletingLastPathComponent
         let newPath = parent.isEmpty ? newName : parent + "/" + newName
         bridge.renameFile(hash, fileIndex: Int32(index), toPath: newPath)
+        pollSoon()
     }
 
     func setDetailFocus(_ id: Torrent.ID?) { detailFocus = id }
 
+    /// Only this torrent, without a poll of all of them.
+    func loadDetails(_ id: Torrent.ID, completion: @escaping () -> Void) {
+        guard let hash = hash(for: id) else { return completion() }
+        pollQueue.async { [weak self, bridge] in
+            let files = bridge.files(for: hash), peers = bridge.peers(for: hash), detail = bridge.detail(for: hash)
+            DispatchQueue.main.async {
+                if let self, var torrent = self.byHash[hash] {
+                    if !files.isEmpty { torrent.files = self.makeFiles(files, hash: hash) }
+                    Self.apply(peers, detail, to: &torrent)
+                    self.byHash[hash] = torrent
+                    self.publish()
+                }
+                completion()
+            }
+        }
+    }
+
     func queueMove(_ id: Torrent.ID, _ move: QueueMove) {
-        guard let hash = hash(for: id) else { return }
-        switch move {
-        case .top: bridge.queueTop(hash)
-        case .up: bridge.queueUp(hash)
-        case .down: bridge.queueDown(hash)
-        case .bottom: bridge.queueBottom(hash)
+        command(id) { hash in
+            switch move {
+            case .top: bridge.queueTop(hash)
+            case .up: bridge.queueUp(hash)
+            case .down: bridge.queueDown(hash)
+            case .bottom: bridge.queueBottom(hash)
+            }
         }
     }
 
@@ -678,8 +729,7 @@ final class LibTorrentEngine: TorrentEngine {
     }
 
     func mergeTrackers(_ id: Torrent.ID, trackers: [String]) {
-        guard let hash = hash(for: id) else { return }
-        bridge.addTrackers(hash, urls: trackers)
+        command(id) { bridge.addTrackers($0, urls: trackers) }
     }
 
     func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {
@@ -707,11 +757,11 @@ final class LibTorrentEngine: TorrentEngine {
         }
         saveOrganization()
         onChange?()
+        pollSoon()
     }
 
     func removeTrackers(_ id: Torrent.ID, urls: [String]) {
-        guard let hash = hash(for: id) else { return }
-        bridge.removeTrackers(hash, urls: urls)
+        command(id) { bridge.removeTrackers($0, urls: urls) }
     }
 
     func reloadSettings() { applyConfig() }

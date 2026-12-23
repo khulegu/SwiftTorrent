@@ -87,6 +87,7 @@ struct LTLeavingFiles {
     std::string _sessionStatePath;
 }
 - (lt::torrent_handle)handleFor:(NSString *)infoHash;
+- (NSArray<LTFileInfo *> *)filesOf:(lt::torrent_handle const &)h info:(lt::torrent_info const &)ti;
 - (void)requestSave:(lt::torrent_handle const &)h flags:(lt::resume_data_flags_t)flags;
 - (void)note:(LTEventKind)kind level:(LTLogLevel)level hash:(nullable NSString *)hash message:(NSString *)message;
 - (void)applyOptions:(LTAddOptions *)options to:(lt::add_torrent_params &)params;
