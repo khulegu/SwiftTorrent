@@ -191,6 +191,8 @@ final class AppModel {
     private(set) var counts = SidebarCounts()
     private(set) var selectionSummary = SelectionSummary()
     private(set) var categoryNames: [String] = []
+    /// Where the torrents of each category go. Only for this Mac.
+    private(set) var categoryFolders: [String: String] = [:]
     private(set) var tagNames: [String] = []
 
     /// Space left on the disk downloads go to.
@@ -343,6 +345,8 @@ final class AppModel {
 
         isLoaded = true
         guard !isRemote else { updates += 1; return }
+        let folders = Dictionary(uniqueKeysWithValues: categoryNames.map { ($0, engine.folder(forCategory: $0)) })
+        if folders != categoryFolders { categoryFolders = folders }
         if let slowUntil, slowUntil <= .now { alternativeSpeedLimits = false }
         applyAltSpeedSchedule()
         runPendingActions()
@@ -905,9 +909,10 @@ final class AppModel {
         engine.deleteTag(name)
     }
     func deleteUnusedTags() { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } }.forEach(deleteTag) }
-    func deleteUnusedCategories() {
-        categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }.forEach(deleteCategory)
+    var unusedCategories: [String] {
+        categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }
     }
+    func deleteUnusedCategories() { unusedCategories.forEach(deleteCategory) }
 
     /// Takes a tracker away from every torrent that has it.
     func removeTracker(host: String) {
@@ -1195,6 +1200,8 @@ final class AppModel {
         // to All so the list doesn't filter to an empty, unrecoverable state.
         sidebar.clear(.category(name))
         engine.deleteCategory(name)
+        // Or the next new torrent would bring it back.
+        if !isRemote, TorrentSettings.defaultCategory == name { UserDefaults.standard.removeObject(forKey: "defaultCategory") }
         CategoryIcons.shared.forget(name)
     }
     func setCategory(_ id: Torrent.ID, _ category: String) { engine.setCategory(id, category: category) }

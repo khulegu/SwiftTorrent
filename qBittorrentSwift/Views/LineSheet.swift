@@ -59,6 +59,8 @@ struct NewCategorySheet: View {
     /// The category it goes in, "" for none.
     var parent = ""
     var isRemote = false
+    /// Names that can't be used again.
+    var taken: [String] = []
     /// The full name of the new category, and its folder.
     let create: (_ name: String, _ folder: String) -> Void
     @State private var name = ""
@@ -70,19 +72,21 @@ struct NewCategorySheet: View {
     /// Not a constant in `body`, see `LineSheet`.
     private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var fullName: String { parent.isEmpty ? trimmed : parent + "/" + trimmed }
+    private var isTaken: Bool { taken.contains(fullName) }
 
     var body: some View {
         DialogFrame(parent.isEmpty ? "New category" : "New category in \u{201C}\(parent)\u{201D}") {
             Form {
                 TextField("Name", text: $name, prompt: Text("For example Movies")).focused($isTyping)
-                FolderRow(title: "Save to", path: $folder, placeholder: isRemote ? "As on the server" : "As in Settings", isTyped: isRemote)
+                FolderRow(title: "Save to", path: $folder, placeholder: isRemote ? "As on the server" : "A folder with its name", isTyped: isRemote, canClear: true)
             }
             .formStyle(.columns)
+            if isTaken { Text("There is already a category with this name.").font(.callout).foregroundStyle(.red) }
             // Blue, because the category's own colour would change with every letter.
             CategoryIconPicker(icon: Binding(get: { chosenIcon ?? .fitting(fullName) }, set: { chosenIcon = $0 }), color: .accentColor)
         } buttons: {
             CancelButton { dismiss() }
-            Button("Create", action: finish).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
+            Button("Create", action: finish).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty || isTaken)
         }
         .defaultFocus($isTyping, true)
         .onAppear { isTyping = true }

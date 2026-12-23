@@ -7,6 +7,7 @@ struct SidebarMenu: View {
     let selection: SidebarSelection
     var nestsCategories = false
     var setCategoryPath: (String) -> Void = { _ in }
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         let torrents = model.torrents.filter { model.matches($0, selection) }
@@ -49,6 +50,7 @@ struct SidebarMenu: View {
         switch selection {
         case .uncategorized:
             Button("New Category…", systemImage: "folder.badge.plus") { model.ask(.newCategory(for: [])) }
+            categorySettings
         case .category(let name):
             if nestsCategories { Button("New Subcategory…", systemImage: "folder.badge.plus") { model.ask(.newSubcategory(of: name)) } }
             Button("Change Icon…", systemImage: "face.smiling") { model.ask(.categoryIcon(name)) }
@@ -56,9 +58,18 @@ struct SidebarMenu: View {
             if model.categoryPath(name) != nil {
                 Button("Clear Save Path", systemImage: "folder.badge.minus") { model.setCategoryPath(name, path: "") }
             }
+            categorySettings
         case .untagged, .tag:
             Button("New Tag…", systemImage: "tag") { model.ask(.newTag) }
         default: EmptyView()
+        }
+    }
+
+    /// The settings are about this Mac.
+    @ViewBuilder
+    private var categorySettings: some View {
+        if !model.isRemote {
+            Button("Category Settings…", systemImage: "gearshape") { SettingsNavigator.shared.open(.categories); openSettings() }
         }
     }
 

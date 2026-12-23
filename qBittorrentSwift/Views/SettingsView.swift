@@ -44,6 +44,7 @@ private struct SettingsPageView: View {
         case .servers: ServersSettingsView()
         case .interface: InterfaceSettingsView()
         case .downloads: DownloadsSettingsView()
+        case .categories: CategoriesSettingsView()
         case .automation: AutomationSettingsView()
         case .rss: RSSSettingsView()
         case .connection: ConnectionSettingsView()

@@ -156,6 +156,8 @@ struct FolderRow: View {
     @Binding var path: String
     var placeholder = "None"
     var isTyped = false
+    /// Without a folder is a choice too.
+    var canClear = false
 
     var body: some View {
         if isTyped {
@@ -166,6 +168,10 @@ struct FolderRow: View {
                     Image(systemName: "folder").foregroundStyle(.tint).accessibilityHidden(true)
                     Text(path.isEmpty ? placeholder : (path as NSString).abbreviatingWithTildeInPath)
                         .foregroundStyle(path.isEmpty ? .secondary : .primary).lineLimit(1).truncationMode(.middle).help(path)
+                    if canClear, !path.isEmpty {
+                        Button("Clear", systemImage: "xmark.circle.fill") { path = "" }
+                            .labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.tertiary)
+                    }
                     Spacer(minLength: 4)
                     Button("Choose…") { if let folder = FolderField.chooseFolder(from: path) { path = folder } }.controlSize(.small)
                 }

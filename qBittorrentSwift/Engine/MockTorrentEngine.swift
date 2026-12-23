@@ -10,6 +10,9 @@ final class MockTorrentEngine: TorrentEngine {
     var onChange: (() -> Void)?
     var onEvents: (([EngineEvent]) -> Void)?
 
+    /// Name and folder of the categories that were made here.
+    private var categories: [String: String] = [:]
+
     init() {
         let data = MockData.make()
         torrents = data.torrents
@@ -81,6 +84,15 @@ final class MockTorrentEngine: TorrentEngine {
     }
 
     func setCategory(_ id: Torrent.ID, category: String) { update(id) { $0.category = category } }
+    func allCategoryNames() -> [String] { Array(categories.keys) }
+    func categoryPath(_ name: String) -> String? { categories[name].flatMap { $0.isEmpty ? nil : $0 } }
+    func createCategory(_ name: String) { if categories[name] == nil { setCategoryPath(name, path: "") } }
+    func setCategoryPath(_ name: String, path: String) { categories[name] = path; onChange?() }
+    func deleteCategory(_ name: String) {
+        categories[name] = nil
+        for index in torrents.indices where torrents[index].category == name { torrents[index].category = "" }
+        onChange?()
+    }
     func setTags(_ id: Torrent.ID, tags: [String]) { update(id) { $0.tags = tags } }
     func renameTorrent(_ id: Torrent.ID, name: String) { update(id) { $0.name = name } }
     func setSuperSeeding(_ id: Torrent.ID, enabled: Bool) { update(id) { $0.superSeeding = enabled } }

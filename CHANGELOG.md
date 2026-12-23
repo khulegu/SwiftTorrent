@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Settings > Categories lists your categories with their icon, folder and number of torrents. Add, edit and remove them
+  there, choose one for new torrents, and let categories decide where torrents go (this was under Downloads).
+- The icons of the categories turn grey like the others when the window isn't in front.
 - Your torrents are in Spotlight: type a name, press Return, and SwiftTorrent opens with it selected. New actions there
   and in Shortcuts: Open Torrent, Show Torrent in Finder and Search Torrents. Settings > General can turn the torrents
   off, and they are never there while SwiftTorrent has a password.

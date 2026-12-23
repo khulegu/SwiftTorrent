@@ -4,20 +4,6 @@ import Foundation
 extension LibTorrentEngine {
     // MARK: Folders
 
-    /// The folder for a category: its own, or one named after it when subcategories or the
-    /// default folder are used. A subcategory without a folder goes inside its parent's.
-    func folder(forCategory name: String) -> String {
-        let base = TorrentSettings.downloadPath
-        guard !name.isEmpty else { return base }
-        if let own = organization.categoryPaths[name], !own.isEmpty {
-            return own.hasPrefix("/") ? own : (base as NSString).appendingPathComponent(own)
-        }
-        if TorrentSettings.useSubcategories, let slash = name.lastIndex(of: "/") {
-            return (folder(forCategory: String(name[..<slash])) as NSString).appendingPathComponent(String(name[name.index(after: slash)...]))
-        }
-        return (base as NSString).appendingPathComponent(name)
-    }
-
     /// Sets where a torrent belongs. One that is still in the folder for incomplete torrents
     /// only moves when it is done.
     func move(_ hash: String, to path: String) {
