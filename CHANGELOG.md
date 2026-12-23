@@ -30,8 +30,8 @@ What changed for the people who use the app, newest first.
   your own. Errored comes by itself, in red, when there is one.
 - One "All" in the sidebar, at the top. No choice under Categories, Tags or Trackers means all of them. Click a chosen
   row again to take it off; two together, like Stalled and Movies, still work.
-- Quieter titles above the columns: small, grey, and in line with the values. Only the sorted one is dark. The lines
-  between them show under the pointer, where you can pull.
+- Quieter titles above the columns: small, grey, and in line with the values. Only the sorted one is dark. Pull
+  the short line between two of them to make a column wider.
 - Under the title: how many torrents the list has, and how many download now.
 - Fast with thousands of torrents. Before, 1,000 already kept the app busy all the time.
 - Actions for the Shortcuts app, Spotlight and Siri: add torrents, find, start and stop them, and slow down until a
