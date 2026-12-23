@@ -21,8 +21,8 @@ and don't run the same torrent in both apps at once.
 ## Controlling other computers
 
 **Server > Add Server…** (or the menu at the top of the sidebar) connects to a qBittorrent on
-another computer over its Web UI, and the whole window then shows that server's torrents. ⌘K switches
-between this Mac and the servers, or directly: ⌘1 is this Mac, ⌘2 the first server. It
+another computer over its Web UI, and the whole window then shows that server's torrents. ⌘K opens
+that menu, and ⌘1 (this Mac), ⌘2 (the first server) and so on switch directly. It
 works with qBittorrent 4.1 and later, with a user name and password or, from 5.2, an API key.
 Another SwiftTorrent with web access turned on works too. **Settings > Remote Servers** lists them
 all, says whether each one answers, and adds, changes, sorts and removes them.

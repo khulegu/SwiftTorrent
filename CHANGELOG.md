@@ -11,8 +11,8 @@ What changed for the people who use the app, newest first.
 - Many more settings come along from qBittorrent: folders, the network interface (VPN), the proxy without its password, blocked
   addresses, the speed schedule, the queue, seeding limits, extra trackers, and RSS feeds with their rules (these stay off).
   File > Import from qBittorrent brings them too, also when there are no new torrents.
-- ⌘K opens a small panel to switch between this Mac and your servers: type a part of a name, or use the arrow keys, and
-  press Return. It shows how each server is doing. ⌘1 is this Mac, ⌘2 the first server, and so on (they were ⌃⌘1, ⌃⌘2).
+- ⌘K opens the menu at the top of the sidebar, to switch between this Mac and your servers. ⌘1 is this Mac, ⌘2 the first
+  server, and so on (they were ⌃⌘1, ⌃⌘2), and the menu shows these keys.
   The tabs in the details are ⌃⌘1 to ⌃⌘6 now.
 - Tags are always in the sidebar. Settings > Categories & Tags lists them: add, rename and
   remove them there. The dialog for a new torrent lets you choose the tags you have, and tags that no torrent uses come

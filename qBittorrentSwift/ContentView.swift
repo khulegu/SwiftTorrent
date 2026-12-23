@@ -156,7 +156,6 @@ struct ServerDialogs: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(ServerSwitching(servers: servers))
             .sheet(item: $servers.draft) { ServerSheet(server: $0).environment(servers) }
     }
 }
