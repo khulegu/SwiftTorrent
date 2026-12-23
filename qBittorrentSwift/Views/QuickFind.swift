@@ -94,7 +94,7 @@ struct QuickFindAnswers {
             place(.status(filter), filter.sign.map { .sign($0) } ?? .symbol(filter.symbol), "status/\(filter.rawValue)", title: filter == .all ? "All Torrents" : nil)
         }
         places += model.categoryNames.map { place(.category($0), .symbol(CategoryIcons.shared[$0].symbol, CategoryIcon.color(of: $0)), "category/\($0)") }
-        places.append(place(.uncategorized, .symbol("folder"), "uncategorized"))
+        places.append(place(.uncategorized, .symbol(Symbols.noCategory), "uncategorized"))
         places += model.tagNames.map { place(.tag($0), .symbol("tag"), "tag/\($0)") }
         places += model.counts.trackerHosts.map { place(.tracker($0), .symbol("antenna.radiowaves.left.and.right"), "tracker/\($0)") }
         places.append(place(.trackerError, .symbol("exclamationmark.triangle"), "trackerError"))
@@ -270,7 +270,7 @@ private struct QuickFindRow: View {
         switch answer.icon {
         case .state(let state): StatusIcon(state: state)
         case .sign(let sign): Image(nsImage: sign.image).foregroundStyle(.secondary)
-        case .symbol(let name, let tint): Image(systemName: name).imageScale(.medium).foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
+        case .symbol(let name, let tint): Image(symbol: name).imageScale(.medium).foregroundStyle(tint.map { AnyShapeStyle($0) } ?? AnyShapeStyle(.secondary))
         }
     }
 

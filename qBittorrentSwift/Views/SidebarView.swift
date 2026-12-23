@@ -71,7 +71,7 @@ private struct SidebarList: View {
             }
 
             Section(isExpanded: $isCategoriesExpanded) {
-                row("folder", "Uncategorized", .uncategorized)
+                row(Symbols.noCategory, "Uncategorized", .uncategorized)
                     .dropDestination(for: TorrentDrag.self) { items, _ in assign(items, "") }
                 ForEach(model.categoryNames, id: \.self) { category in
                     let depth = nestsCategories ? category.filter { $0 == "/" }.count : 0

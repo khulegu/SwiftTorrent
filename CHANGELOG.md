@@ -19,6 +19,7 @@ What changed for the people who use the app, newest first.
   along from qBittorrent too.
 - Settings > Categories & Tags lists your categories with their icon, folder and number of torrents. Add, edit and remove them
   there, choose one for new torrents, and let categories decide where torrents go (this was under Downloads).
+- Uncategorized has an icon of its own, a folder with a line through it, like Untagged and Without Trackers.
 - In the sidebar, the arrows that open and close a section are always visible. The + of Categories and Tags and the Edit of
   Status come when the pointer is anywhere on that line, also over the arrow.
 - The icons of the categories turn grey like the others when the window isn't in front.

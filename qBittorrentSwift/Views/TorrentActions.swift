@@ -100,7 +100,7 @@ struct TorrentActions: View {
     private var category: some View {
         Menu("Category", systemImage: "folder") {
             Group {
-                Toggle(isOn: Binding(get: { summary.category.isEmpty }, set: { _ in ids.forEach { model.setCategory($0, "") } })) { Label("None", systemImage: "folder") }
+                Toggle(isOn: Binding(get: { summary.category.isEmpty }, set: { _ in ids.forEach { model.setCategory($0, "") } })) { Label("None", image: Symbols.noCategory) }
                 ForEach(model.categoryNames, id: \.self) { name in
                     Toggle(isOn: Binding(get: { summary.category == name }, set: { _ in ids.forEach { model.setCategory($0, name) } })) { CategoryLabel(name: name) }
                 }

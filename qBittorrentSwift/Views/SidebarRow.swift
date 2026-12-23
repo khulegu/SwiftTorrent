@@ -23,7 +23,7 @@ struct SidebarRow: View {
                 let image = Image(nsImage: sign.image).resizable().frame(width: 17, height: 17)
                 if isAlarm, isInFront { image.foregroundStyle(QB.error) } else { image }
             } else {
-                let image = Image(systemName: symbol).font(symbol == CategoryIcon.dot.symbol ? .caption2 : .body)
+                let image = Image(symbol: symbol).font(symbol == CategoryIcon.dot.symbol ? .caption2 : .body)
                 if isInFront, let tint = isAlarm ? QB.error : tint { image.foregroundStyle(tint) } else { image }
             }
         }
