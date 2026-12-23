@@ -6,7 +6,7 @@ What changed for the people who use the app, newest first.
 
 - Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
   Category, Move To, Remove, and a cross to select none.
-- The status bar is glass, and the list and the details go on under it.
+- The list and the details go on under the status bar, blurred.
 - In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
 - The search field only filters the list, with nothing under it. It shows its shortcut, ⌘F, and the line under the title
   says what you search for: Searching for “rick”, 1 torrent.
