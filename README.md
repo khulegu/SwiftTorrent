@@ -131,5 +131,5 @@ key from every user; it is kept in the Keychain.
 ## License
 
 MIT, see [LICENSE](LICENSE). The licenses of libtorrent, OpenSSL, Boost and Sparkle are in
-[Licenses.txt](qBittorrentSwift/Licenses.txt), which the About window shows; after a new version of one of
-them, look if its license changed. No qBittorrent (GPL) source is used.
+[Licenses.txt](qBittorrentSwift/Licenses.txt), which the Licenses window shows; after a new version of one of
+them, change its number there and look if its license changed. No qBittorrent (GPL) source is used.
