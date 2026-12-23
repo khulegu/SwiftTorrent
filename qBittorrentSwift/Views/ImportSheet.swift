@@ -1,11 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Moves torrents over from the original qBittorrent.
+/// Moves torrents and the rest over from the original qBittorrent, one by one.
 struct ImportSheet: View {
-    /// Settings of this app that qBittorrent's must not replace.
-    var keptSettings: Set<String> = []
-    var onImport: (Int) -> Void = { _ in }
+    /// What was brought: "24 torrents", "3 categories" and so on, and which parts.
+    var onImport: ([String], Set<QBittorrentLibrary.Part>) -> Void
+    @State private var parts: Set<QBittorrentLibrary.Part>
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
 
@@ -13,19 +13,18 @@ struct ImportSheet: View {
     @State private var library: QBittorrentLibrary?
     @State private var excluded: Set<String> = []
     @State private var startRunning = true
-    @State private var copySettings = true
-    /// qBittorrent writes its files when it quits; until then they may be out of date.
     @State private var isQBittorrentRunning = false
     @State private var reloads = 0
 
+    init(parts: Set<QBittorrentLibrary.Part> = Set(QBittorrentLibrary.Part.allCases), onImport: @escaping ([String], Set<QBittorrentLibrary.Part>) -> Void = { _, _ in }) {
+        _parts = State(initialValue: parts)
+        self.onImport = onImport
+    }
+
     var body: some View {
-        DialogFrame("Import from qBittorrent", note: "Progress, categories, tags, limits and upload totals come along. The files stay where they are, and qBittorrent isn\u{2019}t changed.", width: 520) {
+        DialogFrame("Import from qBittorrent", note: "Progress, limits and upload totals come along. The files stay where they are, and qBittorrent isn\u{2019}t changed.", width: 520) {
             if isQBittorrentRunning {
-                DialogWarning(text: "Quit qBittorrent first, so it saves its latest progress.") {
-                    Button("Quit qBittorrent") {
-                        NSRunningApplication.runningApplications(withBundleIdentifier: QBittorrentLibrary.bundleIdentifier).forEach { $0.terminate() }
-                    }
-                }
+                QuitQBittorrentWarning()
             }
             content
             if let library, !library.entries.isEmpty {
@@ -33,11 +32,14 @@ struct ImportSheet: View {
                     Text("Start the ones that were running")
                     Text("Don\u{2019}t run a torrent in both apps at once: they use the same files.")
                 }
-                if !library.settings.isEmpty {
-                    Toggle(isOn: $copySettings) {
-                        Text("Also copy settings")
-                        Text(library.settings.map { "\($0.label) \($0.valueText.lowercasedFirst)" }.joined(separator: ", "))
+            }
+            if let library {
+                ForEach(library.parts.filter { $0 != .torrents }, id: \.self) { part in
+                    Toggle(isOn: Binding(get: { parts.contains(part) }, set: { if $0 { parts.insert(part) } else { parts.remove(part) } })) {
+                        Text(part.label)
+                        Text(details(part, of: library)).lineLimit(3)
                     }
+                    .help(details(part, of: library))
                 }
             }
         } extra: {
@@ -49,21 +51,25 @@ struct ImportSheet: View {
             CancelButton { dismiss() }
             Button(chosen.isEmpty ? "Import" : "Import \(counted(chosen.count, "Torrent"))", action: startImport)
                 .keyboardShortcut(.defaultAction)
-                .disabled(chosen.isEmpty || isQBittorrentRunning)
+                .disabled(chosenParts.isEmpty || isQBittorrentRunning)
         }
         .task(id: Source(folder: folder, reloads: reloads)) {
             let folder = folder
-            var found = await Task.detached { QBittorrentLibrary(folder: folder) }.value
-            found.settings.removeAll { !keptSettings.isDisjoint(with: $0.values.keys) }
-            library = found
+            let found = await Task.detached { QBittorrentLibrary(folder: folder) }.value
+            // The torrents that are here already stay in the list, to say so.
+            var missing = model.missing(from: found)
+            missing.entries = found.entries
+            library = missing
         }
-        .task {
-            while !Task.isCancelled {
-                let running = !NSRunningApplication.runningApplications(withBundleIdentifier: QBittorrentLibrary.bundleIdentifier).isEmpty
-                if isQBittorrentRunning, !running { reloads += 1 }   // it has just saved everything
-                isQBittorrentRunning = running
-                try? await Task.sleep(for: .seconds(1))
-            }
+        .watchesQBittorrent($isQBittorrentRunning) { reloads += 1 }
+    }
+
+    private func details(_ part: QBittorrentLibrary.Part, of library: QBittorrentLibrary) -> String {
+        switch part {
+        case .torrents: ""
+        case .categories: (library.categories.keys.sorted() + library.tags).joined(separator: ", ")
+        case .settings: library.settingsText
+        case .plugins: library.plugins.map { $0.deletingPathExtension().lastPathComponent }.joined(separator: ", ") + (SearchStore.python == nil ? ". They need Python 3." : "")
         }
     }
 
@@ -77,7 +83,7 @@ struct ImportSheet: View {
                     description: Text(library.usesDatabase
                         ? "This qBittorrent keeps its torrents in a database. In its Settings > Advanced, set \u{201C}Resume data storage type\u{201D} to \u{201C}Fastresume files\u{201D}, restart it, quit it, and try again."
                         : "There are no saved torrents in \(folder.path(percentEncoded: false))."))
-                    .frame(height: 220)
+                    .frame(height: library.parts.isEmpty ? 220 : 150)
             } else {
                 RowsBox(items: library.entries, limit: 5, height: 230) { entry in
                     ImportRow(entry: entry, isInList: model.isInList(entry), isOn: Binding(
@@ -95,11 +101,19 @@ struct ImportSheet: View {
     }
 
     private func startImport() {
-        guard let library else { return }
-        let count = chosen.count
-        model.importLibrary(library, entries: chosen, startRunning: startRunning, copySettings: copySettings)
+        guard var library else { return }
+        let parts = chosenParts
+        library.entries = chosen
+        model.importLibrary(library, parts: parts, startRunning: startRunning)
         dismiss()
-        onImport(count)
+        onImport(library.summary(parts), parts)
+    }
+
+    /// Only what there is something of.
+    private var chosenParts: Set<QBittorrentLibrary.Part> {
+        var result = parts.intersection(library?.parts ?? [])
+        if chosen.isEmpty { result.remove(.torrents) } else { result.insert(.torrents) }
+        return result
     }
 
     private func chooseFolder() {
@@ -138,7 +152,22 @@ private struct ImportRow: View {
     }
 }
 
-private extension String {
+extension QBittorrentLibrary.Part {
+    var label: String {
+        switch self {
+        case .torrents: "Torrents"
+        case .categories: "Categories and tags"
+        case .settings: "Settings"
+        case .plugins: "Search plugins"
+        }
+    }
+}
+
+extension QBittorrentLibrary {
+    var settingsText: String { settings.map { "\($0.label.lowercasedFirst) \($0.valueText.lowercasedFirst)" }.joined(separator: ", ") }
+}
+
+extension String {
     /// "Download limit" → "download limit", but "DHT" stays.
     var lowercasedFirst: String {
         dropFirst().first?.isUppercase == true ? self : prefix(1).lowercased() + dropFirst()

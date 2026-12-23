@@ -9,15 +9,23 @@ struct ServerChoices: View {
 
     var body: some View {
         let current = servers.currentServer
-        Toggle(isOn: Binding(get: { current == nil }, set: { _ in if current != nil { servers.show(nil) }; showWindow() })) { Label("This Mac", systemImage: "laptopcomputer") }
+        Toggle(isOn: Binding(get: { current == nil }, set: { _ in show(nil) })) { Label("This Mac", systemImage: "laptopcomputer") }
             .keyboardShortcut(shortcut(0))
         ForEach(Array(servers.list.enumerated()), id: \.element.id) { index, server in
-            Toggle(isOn: Binding(get: { current?.id == server.id }, set: { _ in if current?.id != server.id { servers.show(server) }; showWindow() })) {
+            Toggle(isOn: Binding(get: { current?.id == server.id }, set: { _ in show(server) })) {
                 Label(server.displayName, systemImage: server.symbol)
             }
             .keyboardShortcut(shortcut(index + 1))
         }
         Divider()
+        if isMenuBar {
+            Button("Switch Server…", systemImage: "rectangle.2.swap") {
+                guard !AppModel.shared.isLocked else { return }
+                showWindow()
+                servers.isSwitching.toggle()
+            }
+            .keyboardShortcut("k")
+        }
         Button("Add Server…", systemImage: "plus") { servers.add(); showWindow() }
         if !servers.list.isEmpty {
             Button("Manage Servers…", systemImage: "slider.horizontal.3") { SettingsNavigator.shared.open(.servers); NSApp.activate(); openSettings() }
@@ -25,11 +33,17 @@ struct ServerChoices: View {
         if let address = current?.url { Link(destination: address) { Label("Open Web Page", systemImage: "globe") } }
     }
 
+    private func show(_ server: RemoteServer?) {
+        servers.isSwitching = false
+        if servers.currentServer?.id != server?.id { servers.show(server) }
+        showWindow()
+    }
+
     /// The window may be closed or in the Dock when the choice comes from the menu bar.
     private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
 
     private func shortcut(_ index: Int) -> KeyboardShortcut? {
-        isMenuBar && index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control]) : nil
+        isMenuBar && index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)"))) : nil
     }
 }
 

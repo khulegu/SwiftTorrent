@@ -373,7 +373,7 @@ protocol TorrentEngine: AnyObject {
     func queueMove(_ id: Torrent.ID, _ move: QueueMove)
 
     /// Takes over torrents from the original qBittorrent.
-    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool)
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool)
 }
 
 /// One file as the engine numbers them.
@@ -439,7 +439,23 @@ extension TorrentEngine {
     func deleteCategory(_ name: String) {}
     func allCategoryNames() -> [String] { [] }
     func queueMove(_ id: Torrent.ID, _ move: QueueMove) {}
-    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool) {}
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {}
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {}
     func renameFile(torrentID: Torrent.ID, fileID: TorrentFile.ID, newName: String) {}
+}
+
+extension TorrentEngine {
+    /// The folder for a category: its own, or one named after it when subcategories or the
+    /// default folder are used. A subcategory without a folder goes inside its parent's.
+    func folder(forCategory name: String) -> String {
+        let base = TorrentSettings.downloadPath
+        guard !name.isEmpty else { return base }
+        if let own = categoryPath(name), !own.isEmpty {
+            return own.hasPrefix("/") ? own : (base as NSString).appendingPathComponent(own)
+        }
+        if TorrentSettings.useSubcategories, let slash = name.lastIndex(of: "/") {
+            return (folder(forCategory: String(name[..<slash])) as NSString).appendingPathComponent(String(name[name.index(after: slash)...]))
+        }
+        return (base as NSString).appendingPathComponent(name)
+    }
 }

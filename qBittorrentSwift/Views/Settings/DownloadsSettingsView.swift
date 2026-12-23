@@ -19,10 +19,6 @@ struct DownloadsSettingsView: View {
     @AppStorage("copyTorrentPath") private var copyTorrentPath = ""
     @AppStorage("copyFinishedEnabled") private var copyFinishedEnabled = false
     @AppStorage("copyFinishedPath") private var copyFinishedPath = ""
-    @AppStorage("autoManaged") private var autoManaged = false
-    @AppStorage("relocateOnCategoryChange") private var relocateOnCategoryChange = true
-    @AppStorage("relocateOnPathChange") private var relocateOnPathChange = false
-    @AppStorage("useSubcategories") private var useSubcategories = false
 
     var body: some View {
         SettingsForm {
@@ -51,18 +47,6 @@ struct DownloadsSettingsView: View {
                 folder("Keep incomplete torrents in another folder", $incompleteEnabled, $incompletePath)
                 folder("Copy torrent files to a folder", $copyTorrentEnabled, $copyTorrentPath)
                 folder("Copy torrent files of finished downloads", $copyFinishedEnabled, $copyFinishedPath)
-            }
-            SettingsSection("Automatic Management") {
-                Toggle(isOn: $autoManaged) {
-                    Text("Categories decide where new torrents go")
-                    Text("Each torrent can also be switched in its menu.")
-                }
-                Toggle("Move them when their category changes", isOn: $relocateOnCategoryChange)
-                Toggle("Move them when a folder changes", isOn: $relocateOnPathChange)
-                Toggle(isOn: $useSubcategories) {
-                    Text("Use subcategories")
-                    Text("\u{201C}Films/Old\u{201D} is shown inside \u{201C}Films\u{201D}.")
-                }
             }
         }
     }

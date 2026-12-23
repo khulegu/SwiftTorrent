@@ -27,6 +27,7 @@ enum TorrentPrompt: Equatable {
     case comment(Torrent.ID)
     case renameFiles(Torrent.ID)
     case newTag
+    case renameTag(String)
     case newSubcategory(of: String)
     case limits(Set<Torrent.ID>)
     // Folders on a remote server, which can only be typed.
@@ -191,6 +192,8 @@ final class AppModel {
     private(set) var counts = SidebarCounts()
     private(set) var selectionSummary = SelectionSummary()
     private(set) var categoryNames: [String] = []
+    /// Where the torrents of each category go. Only for this Mac.
+    private(set) var categoryFolders: [String: String] = [:]
     private(set) var tagNames: [String] = []
 
     /// Space left on the disk downloads go to.
@@ -343,6 +346,8 @@ final class AppModel {
 
         isLoaded = true
         guard !isRemote else { updates += 1; return }
+        let folders = Dictionary(uniqueKeysWithValues: categoryNames.map { ($0, engine.folder(forCategory: $0)) })
+        if folders != categoryFolders { categoryFolders = folders }
         if let slowUntil, slowUntil <= .now { alternativeSpeedLimits = false }
         applyAltSpeedSchedule()
         runPendingActions()
@@ -762,16 +767,37 @@ final class AppModel {
         torrents.contains { $0.infoHashV1 == entry.id || (!$0.infoHashV2.isEmpty && $0.infoHashV2.hasPrefix(entry.id)) }
     }
 
-    func importLibrary(_ library: QBittorrentLibrary, entries: [QBittorrentLibrary.Entry], startRunning: Bool, copySettings: Bool) {
-        // Settings first, so the torrents start under the right limits.
-        if copySettings {
-            for setting in library.settings {
-                for (key, value) in setting.values where key != "useAltSpeedLimits" { UserDefaults.standard.set(value, forKey: key) }
-                if let alternative = setting.values["useAltSpeedLimits"] as? Bool { alternativeSpeedLimits = alternative }
+    /// Without what is here already. Settings always stay, they may differ.
+    func missing(from library: QBittorrentLibrary) -> QBittorrentLibrary {
+        var library = library
+        library.entries.removeAll(where: isInList)
+        library.categories = library.categories.filter { !categoryNames.contains($0.key) }
+        library.tags.removeAll(where: tagNames.contains)
+        library.plugins.removeAll(where: search.isInstalled)
+        return library
+    }
+
+    func importLibrary(_ library: QBittorrentLibrary, parts: Set<QBittorrentLibrary.Part>, startRunning: Bool) {
+        // Settings first, so the torrents start under the right limits, and only through the right connection.
+        if parts.contains(.settings) {
+            for (key, value) in library.settings.flatMap({ Array($0.values) }) {
+                switch key {
+                case "useAltSpeedLimits": if let isOn = value as? Bool { alternativeSpeedLimits = isOn }
+                case "bannedPeers": UserDefaults.standard.set(Set(TorrentSettings.bannedPeers + (value as? String ?? "").components(separatedBy: "\n")).sorted().joined(separator: "\n"), forKey: key)
+                default: UserDefaults.standard.set(value, forKey: key)
+                }
             }
             engine.reloadSettings()
+            fetchExtraTrackers()
+            if let folder = library.feedsFolder { rss.importFromQBittorrent(folder, rulesOff: true) }
         }
-        engine.importTorrents(entries, categories: library.categories, startRunning: startRunning)
+        if parts.contains(.plugins) { search.bring(library.plugins, disabled: library.disabledPlugins) }
+        var entries = parts.contains(.torrents) ? library.entries : []
+        let bringsCategories = parts.contains(.categories)
+        if !bringsCategories {
+            for index in entries.indices { entries[index].category = ""; entries[index].tags = [] }
+        }
+        engine.importTorrents(entries, categories: bringsCategories ? library.categories : [:], tags: bringsCategories ? library.tags : [], startRunning: startRunning)
         sidebar.showAll()
         showsImport = false
     }
@@ -812,6 +838,7 @@ final class AppModel {
         case .editTracker(_, let url), .editWebSeed(_, let url): url
         case .location(let ids): ids.first.flatMap(torrent)?.finalPath ?? ""
         case .categoryPath(let name): categoryPath(name) ?? ""
+        case .renameTag(let name): name
         default: ""
         }
     }
@@ -904,10 +931,19 @@ final class AppModel {
         sidebar.clear(.tag(name))
         engine.deleteTag(name)
     }
-    func deleteUnusedTags() { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } }.forEach(deleteTag) }
-    func deleteUnusedCategories() {
-        categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }.forEach(deleteCategory)
+    /// To a name that is there already: the two become one.
+    func renameTag(_ name: String, to newName: String) {
+        guard newName != name, !newName.isEmpty else { return }
+        engine.createTag(newName)
+        toggleTag(newName, on: torrents(in: .tag(name)), enabled: true)
+        deleteTag(name)
     }
+    var unusedTags: [String] { tagNames.filter { tag in !torrents.contains { $0.tags.contains(tag) } } }
+    func deleteUnusedTags() { unusedTags.forEach(deleteTag) }
+    var unusedCategories: [String] {
+        categoryNames.filter { name in !torrents.contains { $0.category == name || $0.category.hasPrefix(name + "/") } }
+    }
+    func deleteUnusedCategories() { unusedCategories.forEach(deleteCategory) }
 
     /// Takes a tracker away from every torrent that has it.
     func removeTracker(host: String) {
@@ -1195,6 +1231,8 @@ final class AppModel {
         // to All so the list doesn't filter to an empty, unrecoverable state.
         sidebar.clear(.category(name))
         engine.deleteCategory(name)
+        // Or the next new torrent would bring it back.
+        if !isRemote, TorrentSettings.defaultCategory == name { UserDefaults.standard.removeObject(forKey: "defaultCategory") }
         CategoryIcons.shared.forget(name)
     }
     func setCategory(_ id: Torrent.ID, _ category: String) { engine.setCategory(id, category: category) }

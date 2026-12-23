@@ -3,6 +3,7 @@ import SwiftUI
 @main
 struct qBittorrentSwiftApp: App {
     static let mainWindow = "main", creatorWindow = "creator", logWindow = "log", statisticsWindow = "statistics", setupWindow = "setup"
+    static let aboutWindow = "about", licensesWindow = "licenses"
 
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var setup = Setup.shared
@@ -62,6 +63,18 @@ struct qBittorrentSwiftApp: App {
             StatisticsView().modifier(Lockable(model: model)).environment(servers.current)
         }
         .windowResizability(.contentSize)
+
+        Window("About SwiftTorrent", id: Self.aboutWindow) { AboutView() }
+            .windowStyle(.hiddenTitleBar)
+            .windowResizability(.contentSize)
+            .defaultPosition(.center)
+            .commandsRemoved()   // it is in the app's menu
+            .opensAtLaunch(false)
+
+        Window("Licenses", id: Self.licensesWindow) { LicensesView() }
+            .defaultSize(width: 780, height: 480)
+            .commandsRemoved()   // it is in the Help menu
+            .opensAtLaunch(false)
 
         MenuBarExtra(isInserted: Binding(get: { showMenuBarExtra && setup.showsMenuBarItem }, set: { if setup.showsMenuBarItem { showMenuBarExtra = $0 } })) {
             MenuBarPanel(model: servers.current, servers: servers)

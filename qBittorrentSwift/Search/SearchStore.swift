@@ -194,11 +194,23 @@ final class SearchStore {
         plugins.removeAll { $0.id == id }
     }
 
+    func isInstalled(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: self.file(file.deletingPathExtension().lastPathComponent).path) }
+
+    /// Takes over the plugins of the original qBittorrent. Without Python they wait until there is one.
+    func bring(_ files: [URL], disabled names: [String]) {
+        let new = files.filter { !isInstalled($0) }
+        guard !new.isEmpty else { return }
+        disabled.formUnion(Set(names).intersection(new.map { $0.deletingPathExtension().lastPathComponent }))
+        Task {
+            if let problem = await install(new, needsPython: false) { log(problem, .warning) }
+        }
+    }
+
     /// Installs plugins from files or web addresses. Returns what went wrong, if anything.
-    func install(_ sources: [URL]) async -> String? {
+    func install(_ sources: [URL], needsPython: Bool = true) async -> String? {
         isBusy = true
         defer { isBusy = false }
-        guard Self.python != nil else { return "Search needs Python 3. Install it from python.org or with Homebrew first." }
+        guard !needsPython || Self.python != nil else { return "Search needs Python 3. Install it from python.org or with Homebrew first." }
         var problems: [String] = []
         for source in sources {
             let name = source.lastPathComponent

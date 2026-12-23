@@ -7,7 +7,8 @@ import UserNotifications
 @MainActor
 @Observable
 final class Setup {
-    enum Page: CaseIterable { case hello, folder, links, move, notifications, share, look, menuBar, ready }
+    /// qBittorrent comes right after the hello, so the other pages already have its answers.
+    enum Page: CaseIterable { case hello, move, folder, links, notifications, share, look, menuBar, ready }
 
     static let shared = Setup()
     private static let doneKey = "setupDone"
@@ -18,9 +19,14 @@ final class Setup {
     private(set) var isShownAgain = false
     private(set) var page = Page.hello
     private(set) var goesForward = true
-    /// Torrents in the original qBittorrent that aren't here yet.
-    private(set) var found = 0
-    private(set) var imported: Int?
+    /// What the original qBittorrent has and this app doesn't, nil without any.
+    private(set) var library: QBittorrentLibrary?
+    /// False until it is known whether there is a page about qBittorrent.
+    private(set) var hasLooked = false
+    var chosenParts: Set<QBittorrentLibrary.Part> = []
+    var isQBittorrentRunning = false
+    /// "24 torrents", "3 categories" and so on, once they are here.
+    private(set) var brought: [String]?
     private(set) var notifications: UNAuthorizationStatus?
     /// Quitting closes the window too, but it is no answer: the questions come back.
     @ObservationIgnored var isQuitting = false
@@ -55,7 +61,7 @@ final class Setup {
 
     // MARK: - Pages
 
-    var pages: [Page] { Page.allCases.filter { $0 != .move || found > 0 || imported != nil || page == .move } }
+    var pages: [Page] { Page.allCases.filter { $0 != .move || library != nil || brought != nil || page == .move } }
     var number: Int { pages.firstIndex(of: page) ?? 0 }
 
     /// The item in the menu bar appears together with the question about it.
@@ -71,7 +77,9 @@ final class Setup {
         isShownAgain = true
         page = .hello
         goesForward = true
-        imported = nil
+        brought = nil
+        library = nil
+        hasLooked = false
     }
 
     /// Before anything that opens the main window: until then `AfterSetup` sends it away.
@@ -88,12 +96,38 @@ final class Setup {
 
     func look(in model: AppModel) async {
         await readNotifications()
-        guard QBittorrentLibrary.exists else { return }
-        let entries = await Task.detached { QBittorrentLibrary(folder: QBittorrentLibrary.defaultFolder).entries }.value
-        found = entries.filter { !model.isInList($0) }.count
+        await readQBittorrent(for: model)
+        hasLooked = true
     }
 
-    func didImport(_ count: Int) { imported = count }
+    func readQBittorrent(for model: AppModel) async {
+        guard QBittorrentLibrary.exists, brought == nil else { return }
+        let all = await Task.detached { QBittorrentLibrary(folder: QBittorrentLibrary.defaultFolder) }.value
+        let missing = model.missing(from: all), parts = Set(missing.parts), isFirst = library == nil
+        library = parts.isEmpty ? nil : missing
+        // Who only looks at the questions again has settings of their own by now.
+        if isFirst { chosenParts = isNeeded ? parts : parts.subtracting([.settings]) } else { chosenParts.formIntersection(parts) }
+    }
+
+    func bring(to model: AppModel) {
+        guard let library else { return }
+        model.importLibrary(library, parts: chosenParts, startRunning: true)
+        didBring(library.summary(chosenParts), chosenParts)
+    }
+
+    func didBring(_ items: [String], _ parts: Set<QBittorrentLibrary.Part>) {
+        chosenParts = parts
+        brought = items
+    }
+
+    /// What is left to do by hand after it.
+    var noteAfterMove: String? {
+        guard let library else { return nil }
+        if chosenParts.contains(.settings), library.settings.contains(where: { $0.values["proxyLogin"] as? Bool == true }) { return "Type the password of your proxy again in Settings > Connection. It doesn\u{2019}t come along." }
+        if chosenParts.contains(.plugins), SearchStore.python == nil { return "The search plugins need Python 3. They wait until you install it." }
+        if chosenParts.contains(.torrents) { return "Don\u{2019}t run the same torrents in qBittorrent too: both use the same files." }
+        return nil
+    }
 
     func readNotifications() async {
         guard !Self.isPreview else { return }

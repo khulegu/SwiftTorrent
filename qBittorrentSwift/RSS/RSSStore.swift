@@ -301,9 +301,14 @@ final class RSSStore {
     }
 
     /// Takes over the feeds and rules of the original qBittorrent. Returns how many feeds and rules came along.
-    func importFromQBittorrent(_ source: URL) -> (feeds: Int, rules: Int) {
-        let before = (feeds.count, rules.count)
+    /// With `rulesOff` the new rules don't start to download when automatic downloading is on already.
+    @discardableResult
+    func importFromQBittorrent(_ source: URL, rulesOff: Bool = false) -> (feeds: Int, rules: Int) {
+        let before = (feeds.count, rules.count), known = Set(rules.map(\.name))
         load(from: source)
+        if rulesOff, Self.downloadsAutomatically {
+            for index in rules.indices where !known.contains(rules[index].name) { rules[index].isEnabled = false }
+        }
         save()
         refreshIfDue()
         return (feeds.count - before.0, rules.count - before.1)

@@ -155,7 +155,9 @@ struct ServerDialogs: ViewModifier {
     @Bindable var servers: Servers
 
     func body(content: Content) -> some View {
-        content.sheet(item: $servers.draft) { ServerSheet(server: $0).environment(servers) }
+        content
+            .modifier(ServerSwitching(servers: servers))
+            .sheet(item: $servers.draft) { ServerSheet(server: $0).environment(servers) }
     }
 }
 

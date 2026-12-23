@@ -682,7 +682,8 @@ final class LibTorrentEngine: TorrentEngine {
         bridge.addTrackers(hash, urls: trackers)
     }
 
-    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], startRunning: Bool) {
+    func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {
+        organization.knownTags.formUnion(tags)
         for (name, path) in categories {
             organization.knownCategories.insert(name)
             if !path.isEmpty, organization.categoryPaths[name] == nil { organization.categoryPaths[name] = path }

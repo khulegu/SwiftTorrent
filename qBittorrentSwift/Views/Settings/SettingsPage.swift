@@ -2,14 +2,14 @@ import SwiftUI
 
 /// The pages of the settings window, in the order of its sidebar.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case app, general, servers, interface, downloads, automation, rss, connection, speed, bitTorrent, web, advanced
+    case app, general, servers, interface, downloads, categories, automation, rss, connection, speed, bitTorrent, web, advanced
 
     var id: Self { self }
 
     /// The app itself has a row of its own above these.
     static let groups: [[SettingsPage]] = [
         [.general, .interface, .servers],
-        [.downloads, .automation, .rss],
+        [.downloads, .categories, .automation, .rss],
         [.connection, .speed, .bitTorrent, .web],
         [.advanced]
     ]
@@ -21,6 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .servers: "Remote Servers"
         case .interface: "Interface"
         case .downloads: "Downloads"
+        case .categories: "Categories & Tags"
         case .automation: "Automation"
         case .rss: "RSS"
         case .connection: "Connection"
@@ -38,6 +39,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .servers: "server.rack"
         case .interface: "macwindow"
         case .downloads: "arrow.down"
+        case .categories: "folder.fill"
         case .automation: "wand.and.stars"
         case .rss: "dot.radiowaves.up.forward"
         case .connection: "network"
@@ -55,6 +57,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .general: Color(hex: 0x85858C)
         case .servers: Color(hex: 0x9A4FE0)
         case .interface: Color(hex: 0xE0457B)
+        case .categories: Color(hex: 0xBF8410)
         case .automation: Color(hex: 0x5B5BD6)
         case .rss: Color(hex: 0xF08019)
         case .connection: Color(hex: 0x2AA84A)
@@ -94,7 +97,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             ("When Adding a Torrent", ["Show the Add Torrent dialog", "Content layout", "Don\u{2019}t start it automatically", "Stop when", "Add to the top of the queue",
                                        "If it is already in the list", "Move the torrent file to the Trash afterwards"]),
             ("Files", ["Reserve disk space for all files", "Add .!qB to the names of incomplete files", "Leave out files with these names"]),
-            ("Folders", ["Save to", "Keep incomplete torrents in another folder", "Copy torrent files to a folder", "Copy torrent files of finished downloads"]),
+            ("Folders", ["Save to", "Keep incomplete torrents in another folder", "Copy torrent files to a folder", "Copy torrent files of finished downloads"])
+        ]
+        case .categories: [
+            ("Categories", ["Add Category…"]),
+            ("Tags", ["Add Tag…"]),
+            ("New Torrents", ["Category for new torrents"]),
             ("Automatic Management", ["Categories decide where new torrents go", "Move them when their category changes", "Move them when a folder changes", "Use subcategories"])
         ]
         case .automation: [

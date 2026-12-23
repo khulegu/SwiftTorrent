@@ -4,6 +4,24 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The About window is small and calm now. A click on the version copies it, for a bug report. The licenses have their own
+  window, with a row for each part: open it from there, or with Help > Licenses.
+- The first launch has a page to move from qBittorrent, right after the welcome: torrents, categories and tags, settings, and
+  search plugins, each with a checkbox. The next pages then already have your answers from qBittorrent.
+- Many more settings come along from qBittorrent: folders, the network interface (VPN), the proxy without its password, blocked
+  addresses, the speed schedule, the queue, seeding limits, extra trackers, and RSS feeds with their rules (these stay off).
+  File > Import from qBittorrent brings them too, also when there are no new torrents.
+- ⌘K opens a small panel to switch between this Mac and your servers: type a part of a name, or use the arrow keys, and
+  press Return. It shows how each server is doing. ⌘1 is this Mac, ⌘2 the first server, and so on (they were ⌃⌘1, ⌃⌘2).
+  The tabs in the details are ⌃⌘1 to ⌃⌘6 now.
+- Tags are always in the sidebar, with a + to make the first one. Settings > Categories & Tags lists them: add, rename and
+  remove them there. The dialog for a new torrent lets you choose the tags you have, and tags that no torrent uses come
+  along from qBittorrent too.
+- Settings > Categories & Tags lists your categories with their icon, folder and number of torrents. Add, edit and remove them
+  there, choose one for new torrents, and let categories decide where torrents go (this was under Downloads).
+- In the sidebar, the + of Categories and Tags and the Edit of Status also show while the pointer is over the arrow next to
+  them.
+- The icons of the categories turn grey like the others when the window isn't in front.
 - Your torrents are in Spotlight: type a name, press Return, and SwiftTorrent opens with it selected. New actions there
   and in Shortcuts: Open Torrent, Show Torrent in Finder and Search Torrents. Settings > General can turn the torrents
   off, and they are never there while SwiftTorrent has a password.

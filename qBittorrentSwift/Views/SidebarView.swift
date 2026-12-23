@@ -29,6 +29,8 @@ private struct SidebarList: View {
     /// The feeds and their rules belong to this Mac.
     private var showsFeeds: Bool { showsRSS && !model.isRemote }
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
+    /// Without tags there is only the title, with the button to make one. A chosen tag can disappear,
+    /// on a server for example. Then the rows stay, to choose another.
     private var showsTags: Bool { !model.tagNames.isEmpty || model.sidebar.tag != nil }
     private var showsTrackers: Bool { !model.counts.trackerHosts.isEmpty || model.sidebar.tracker != nil }
     private var nestsCategories: Bool { model.isRemote ? model.usesSubcategories : usesSubcategories }
@@ -86,9 +88,8 @@ private struct SidebarList: View {
                 AddingHeader(title: "Categories", help: "New Category…") { model.ask(.newCategory(for: [])) }
             }
 
-            // A chosen tag can disappear, on a server for example. Its section stays, to choose another.
-            if showsTags {
-                Section(isExpanded: $isTagsExpanded) {
+            Section(isExpanded: $isTagsExpanded) {
+                if showsTags {
                     row("tag.slash", "Untagged", .untagged)
                     ForEach(model.tagNames, id: \.self) { tag in
                         SidebarRow(symbol: "tag", label: tag)
@@ -100,9 +101,9 @@ private struct SidebarList: View {
                             }
                             .contextMenu { SidebarMenu(model: model, selection: .tag(tag)).labelStyle(.titleAndIcon) }
                     }
-                } header: {
-                    AddingHeader(title: "Tags", help: "New Tag…") { model.ask(.newTag) }
                 }
+            } header: {
+                AddingHeader(title: "Tags", help: "New Tag…", isAlwaysShown: !showsTags) { model.ask(.newTag) }
             }
 
             if showsTrackers {
@@ -235,10 +236,11 @@ private struct SidebarList: View {
 private struct AddingHeader: View {
     let title: String
     let help: String
+    var isAlwaysShown = false
     let add: () -> Void
 
     var body: some View {
-        HoverHeader(title: title) {
+        HoverHeader(title: title, isAlwaysShown: isAlwaysShown) {
             Button(help, systemImage: "plus", action: add).labelStyle(.iconOnly).help(help)
         }
     }
@@ -263,8 +265,58 @@ private struct HoverHeader<Action: View>: View {
                 // VoiceOver has no pointer.
                 .accessibilityHidden(false)
         }
-        .contentShape(.rect)
-        .onHover { isUnderPointer = $0 }
+        .background(RowHover(isUnderPointer: $isUnderPointer))
+    }
+}
+
+/// Watches the pointer over the whole row of the list. Under the pointer the list makes the title
+/// shorter to put its chevron next to it, so `onHover` on the title would leave the chevron out.
+private struct RowHover: NSViewRepresentable {
+    @Binding var isUnderPointer: Bool
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+    func updateNSView(_ view: Watcher, context: Context) { view.changed = { isUnderPointer = $0 } }
+    static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
+
+    final class Watcher: NSView {
+        var changed: (Bool) -> Void = { _ in }
+        private weak var row: NSView?
+        private var area: NSTrackingArea?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            watch()
+        }
+
+        // The list can put the title into another row.
+        override func layout() {
+            super.layout()
+            watch()
+        }
+
+        private func watch() {
+            let found = window == nil ? nil : sequence(first: self as NSView, next: \.superview).first { $0 is NSTableRowView }
+            guard found !== row || area == nil else { return }
+            // The old row can't tell anymore that the pointer left it.
+            if row != nil { DispatchQueue.main.async { [weak self] in self?.changed(false) } }
+            stop()
+            guard let found else { return }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
+            found.addTrackingArea(area)
+            row = found
+            self.area = area
+        }
+
+        func stop() {
+            if let area { row?.removeTrackingArea(area) }
+            row = nil
+            area = nil
+        }
+
+        override func mouseEntered(with event: NSEvent) { changed(true) }
+        override func mouseExited(with event: NSEvent) { changed(false) }
     }
 }
 

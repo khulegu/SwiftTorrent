@@ -133,6 +133,7 @@ struct QuickFindAnswers {
             command("Stop All", "stop.circle", "⌥⌘.") { model.stopAll() },
             command("Open Torrent File…", "doc.badge.plus", "⌘O") { model.chooseTorrentFiles() },
             command("Add Torrent Link…", "link", "⇧⌘O") { model.addLink() },
+            command("Switch Server…", "rectangle.2.swap", "⌘K") { Servers.shared.isSwitching = true },
             command("Create Torrent…", "doc.badge.gearshape", "⌘N", run: openCreator),
             command(model.alternativeSpeedLimits ? "Turn Off Alternative Speed Limits" : "Turn On Alternative Speed Limits", "tortoise", "⌥⌘L") { model.alternativeSpeedLimits.toggle() },
             command(model.showsDetailPanel ? "Hide Details" : "Show Details", "rectangle.bottomthird.inset.filled", "⌥⌘I") { model.showsDetailPanel.toggle() }
@@ -283,8 +284,8 @@ private struct QuickFindRow: View {
     }
 }
 
-/// Liquid Glass where there is any: these answers float above the list, like the toolbar.
-private struct FloatingPanel: ViewModifier {
+/// Liquid Glass where there is any, for what floats above the list, like the toolbar.
+struct FloatingPanel: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 26, *) {
             content.glassEffect(.regular, in: .rect(cornerRadius: 16))
