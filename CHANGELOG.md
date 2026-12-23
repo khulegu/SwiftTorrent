@@ -11,8 +11,8 @@ What changed for the people who use the app, newest first.
   SwiftTorrent shows it again.
 - New people get the Downloads folder, and torrents stop at twice as much shared as downloaded. Nothing changes for people
   who already use the app.
-- A new icon: a white cloud on blue, with its tail in the wind. It is in the menu bar too, and on
-  torrent files and unfinished downloads in Finder.
+- A new icon: a white cloud on blue, with its tail in the wind. It is in the menu bar too.
+- Torrent files and unfinished downloads have the same cloud in Finder. An unfinished one has a progress bar on it.
 - The search field (⌘F) also goes to a status, category, tag, tracker or torrent, and runs commands: type "mov" and
   press Return. The list still filters as you type; Escape closes the answers and keeps the filter.
 - A shorter sidebar: five statuses to start with, and the rest under More. Point at Status and click Edit to choose
