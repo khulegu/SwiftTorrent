@@ -9,6 +9,7 @@ struct AppCommands: Commands {
     @AppStorage(ListStyle.key) private var style = ListStyle.list
 
     var body: some Commands {
+        let _ = MainWindow.open = showWindow
         CommandGroup(replacing: .appInfo) {
             Button("About SwiftTorrent", systemImage: "info.circle") { AboutPanel.show() }
             if Updates.shared.isAvailable {

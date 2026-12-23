@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Your torrents are in Spotlight: type a name, press Return, and SwiftTorrent opens with it selected. New actions there
+  and in Shortcuts: Open Torrent, Show Torrent in Finder and Search Torrents. Settings > General can turn the torrents
+  off, and they are never there while SwiftTorrent has a password.
 - The settings have a window like System Settings: the pages are in a sidebar, and you can search for a setting. What was
   under Behavior is now in General and Interface.
 - Settings > Remote Servers lists the qBittorrent servers you control: whether each one answers, its version, and buttons

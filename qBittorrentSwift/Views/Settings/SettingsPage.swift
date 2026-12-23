@@ -78,6 +78,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             ("Removing Torrents", ["Confirm when removing torrents", "Tick \u{201C}Also move the files to the Trash\u{201D} at first"]),
             ("Action on Double-Click", ["Downloading torrents", "Completed torrents"]),
             ("macOS", ["Notify me when a download finishes", "Keep the Mac awake while downloading", "Keep the Mac awake while seeding"]),
+            ("Spotlight", ["Show my torrents in Spotlight"]),
             ("Lock", ["Password"])
         ]
         case .servers: [("Servers", ["Add Server…"]), ("This Mac", ["Let other devices control this Mac"])]

@@ -64,6 +64,7 @@ open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift 
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
 `QBT_SETUP_PAGE=3` starts the first-launch window on that page; it shows when the setting `setupDone` is off.
+`QBT_SPOTLIGHT=1` puts the sample torrents in Spotlight, which otherwise only gets real ones.
 `QBT_MOCK_COUNT=5000` makes that a long list that moves, to test the speed.
 
 ## Layout
@@ -73,7 +74,7 @@ qBittorrentSwift/
 ├── qBittorrentSwiftApp.swift     # @main App
 ├── ContentView.swift             # root: toolbar + split view + status bar
 ├── Models/                       # Torrent, TorrentFile, TorrentState, Peer, TrackerInfo, filters
-├── Shortcuts/                    # actions for the Shortcuts app, Spotlight and Siri
+├── Shortcuts/                    # actions for the Shortcuts app, Spotlight and Siri; SpotlightIndex.swift lists the torrents there
 ├── ViewModel/AppModel.swift      # @Observable state; filtering, selection, file toggles
 ├── MockData/MockData.swift       # all sample data (the only thing the backend replaces)
 ├── Views/

@@ -348,6 +348,7 @@ final class AppModel {
         runPendingActions()
         system.update(torrents: torrents, stats: stats)
         if updates % 10 == 0 { updateFreeDiskSpace() }
+        if updates % 5 == 0 { SpotlightIndex.shared.update(torrents) }
         updates += 1
     }
 

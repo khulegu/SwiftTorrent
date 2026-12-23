@@ -9,6 +9,7 @@ struct GeneralSettingsView: View {
     @AppStorage("preventSleepDownloading") private var preventSleepDownloading = false
     @AppStorage("preventSleepSeeding") private var preventSleepSeeding = false
     @AppStorage("lockPassword") private var lockPassword = ""
+    @AppStorage(SpotlightIndex.key) private var showInSpotlight = true
     @AppStorage("lockAtLaunch") private var lockAtLaunch = false
 
     var body: some View {
@@ -27,6 +28,13 @@ struct GeneralSettingsView: View {
                 Toggle("Notify me when a download finishes", isOn: $notifyOnCompletion)
                 Toggle("Keep the Mac awake while downloading", isOn: $preventSleepDownloading)
                 Toggle("Keep the Mac awake while seeding", isOn: $preventSleepSeeding)
+            }
+            SettingsSection("Spotlight") {
+                Toggle("Show my torrents in Spotlight", isOn: lockPassword.isEmpty ? $showInSpotlight : .constant(false))
+                    .disabled(!lockPassword.isEmpty)
+            } footer: {
+                Text(lockPassword.isEmpty ? "Only the torrents of this Mac. The actions, like Add Torrent Link, are always there."
+                     : "Not while SwiftTorrent has a password, because anybody at this Mac could read their names.")
             }
             SettingsSection("Lock") {
                 NewPasswordRow(title: "Password", hash: $lockPassword)

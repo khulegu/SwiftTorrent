@@ -23,8 +23,7 @@ struct TorrentEntity: AppEntity {
     @Property(title: "File Path") var path: String
 
     init(_ torrent: Torrent) {
-        // Sample data has no hashes.
-        id = torrent.hash.isEmpty ? torrent.name : torrent.hash
+        id = torrent.spotlightID
         name = torrent.name
         status = TorrentStatus(torrent.state)
         progress = (torrent.progress * 1000).rounded() / 10
@@ -39,8 +38,10 @@ struct TorrentEntity: AppEntity {
     }
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: TorrentStatus.caseDisplayRepresentations[status]?.title)
+        DisplayRepresentation(title: "\(name)", subtitle: statusTitle)
     }
+
+    var statusTitle: LocalizedStringResource { TorrentStatus.caseDisplayRepresentations[status]?.title ?? "" }
 }
 
 /// What a torrent is doing, in fewer words than the list has.
