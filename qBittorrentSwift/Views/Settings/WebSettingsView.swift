@@ -27,8 +27,8 @@ struct WebSettingsView: View {
     @State private var newKey: String?
 
     var body: some View {
-        Form {
-            Section {
+        SettingsForm {
+            SettingsSection("Browser") {
                 Toggle("Control SwiftTorrent from a browser", isOn: $isEnabled)
                 if isEnabled {
                     TextField("Name", text: $user)
@@ -48,7 +48,7 @@ struct WebSettingsView: View {
                 Text("Phone apps and programs made for qBittorrent\u{2019}s web interface can connect too." + (isEverywhere && !usesHTTPS ? " Without HTTPS, others on the network could read the password." : ""))
             }
             if isEnabled {
-                Section("Security") {
+                SettingsSection("Security") {
                     Toggle("Use HTTPS", isOn: $usesHTTPS)
                     if usesHTTPS {
                         FolderField(title: "Certificate and key (.p12)", path: $certificate, placeholder: "Choose a file", choosesFile: true)
@@ -69,13 +69,13 @@ struct WebSettingsView: View {
                     }
                     .help("Programs can send it instead of signing in: Authorization: Bearer …")
                 }
-                Section("Page") {
+                SettingsSection("Page") {
                     Toggle("Use another web interface", isOn: $usesFolder)
                     if usesFolder { FolderField(title: "Its folder", path: $folder, placeholder: "Choose a folder") }
                     DisclosureGroup("Extra headers") { LinesEditor(text: $headers).frame(height: 60) }
                 }
             }
-            Section("Dynamic DNS") {
+            SettingsSection("Dynamic DNS") {
                 Toggle("Keep a name pointed at this Mac", isOn: $usesDynamicDNS)
                 if usesDynamicDNS {
                     Picker("Service", selection: $dynamicDNSService) {
@@ -86,15 +86,14 @@ struct WebSettingsView: View {
                     KeychainField(title: "Password", item: DynamicDNS.passwordItem)
                 }
             }
-            Section {
+            SettingsSection("Built-in Tracker") {
                 Toggle("Run a tracker on this Mac", isOn: $trackerEnabled)
                 if trackerEnabled {
                     NumberField("Port", value: $trackerPort, in: 1...65535)
                     LabeledContent("Address for torrents") { Text("http://<this Mac>:\(String(trackerPort))/announce").textSelection(.enabled) }
                 }
-            } header: { Text("Built-in Tracker") }
+            }
         }
-        .formStyle(.grouped)
         .onAppear { hasKey = Keychain.password(WebInterface.apiKeyItem) != nil }
     }
 

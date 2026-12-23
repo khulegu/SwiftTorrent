@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a torrent's state looks like: `signs` or `circles`. Settings > Behavior.
+/// What a torrent's state looks like: `signs` or `circles`. Settings > Interface.
 enum StatusIconStyle: String, CaseIterable, Identifiable {
     case signs, circles
     static let key = "statusIconStyle"

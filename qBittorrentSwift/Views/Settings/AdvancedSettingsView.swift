@@ -12,8 +12,8 @@ struct AdvancedSettingsView: View {
     @State private var resets = 0
 
     var body: some View {
-        Form {
-            Section("SwiftTorrent") {
+        SettingsForm {
+            SettingsSection("Files and Tools") {
                 Toggle("Check files again when a download finishes", isOn: $recheckOnCompletion)
                 Toggle(isOn: $showPeerCountries) {
                     Text("Show the countries of peers")
@@ -25,7 +25,7 @@ struct AdvancedSettingsView: View {
                 Button("Cookies…") { showsCookies = true }
             }
             ForEach(AdvancedSetting.groups, id: \.title) { group in
-                Section(group.title) { ForEach(group.settings) { AdvancedRow(setting: $0) } }
+                SettingsSection(group.title) { ForEach(group.settings) { AdvancedRow(setting: $0) } }
             }
             .id(resets)
             Section {
@@ -35,7 +35,6 @@ struct AdvancedSettingsView: View {
                 }
             }
         }
-        .formStyle(.grouped)
         .sheet(isPresented: $showsCookies) { CookiesSheet() }
     }
 }

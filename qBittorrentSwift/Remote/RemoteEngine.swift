@@ -16,6 +16,8 @@ final class RemoteEngine: TorrentEngine {
 
     private(set) var status = Status.connecting
     private(set) var version = ""
+    /// What kind of computer it is, nil when nothing tells.
+    private(set) var kind: RemoteKind?
     private var apiVersion: [Int] = []
     private var preferences: [String: Any] = [:]
 
@@ -148,6 +150,11 @@ final class RemoteEngine: TorrentEngine {
         version = try await client.text("app/version")
         guard supports(2, 0) else { throw RemoteError.tooOld(version) }
         preferences = try await client.object("app/preferences")
+        // Only for the icon, so a server that doesn't answer this is fine too.
+        let build = try? await client.object("app/buildInfo")
+        kind = RemoteKind(platform: text(build?["platform"]),
+                          paths: ["save_path", "temp_path", "file_log_path", "export_dir", "web_ui_https_cert_path"].map { text(preferences[$0]) },
+                          names: [server.name, server.url?.host() ?? ""])
         answerID = 0
         status = .connected
     }

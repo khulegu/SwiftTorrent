@@ -29,8 +29,8 @@ struct BitTorrentSettingsView: View {
     @AppStorage("maxActiveTotal") private var maxActiveTotal = 5
 
     var body: some View {
-        Form {
-            Section("Peer Discovery") {
+        SettingsForm {
+            SettingsSection("Peer Discovery") {
                 Toggle("Enable DHT (decentralized network)", isOn: $enableDHT)
                 Toggle(isOn: $enablePeX) {
                     Text("Enable Peer Exchange (PeX)")
@@ -39,38 +39,26 @@ struct BitTorrentSettingsView: View {
                 Toggle("Enable Local Peer Discovery", isOn: $enableLSD)
             }
 
-            Section("Stop Seeding") {
+            SettingsSection("Stop Seeding") {
                 Toggle("When the ratio reaches", isOn: $maxRatioEnabled)
                 if maxRatioEnabled {
-                    LabeledContent("Ratio:") {
-                        TextField("", value: $maxRatio, format: .number).frame(width: 70)
+                    LabeledContent("Ratio") {
+                        TextField("", value: $maxRatio, format: .number).labelsHidden().multilineTextAlignment(.trailing).frame(width: 80)
                     }
                 }
                 Toggle("After seeding for some time", isOn: $maxSeedingMinutesEnabled)
-                if maxSeedingMinutesEnabled {
-                    LabeledContent("Minutes:") {
-                        TextField("", value: $maxSeedingMinutes, format: .number).frame(width: 70)
-                    }
-                }
+                if maxSeedingMinutesEnabled { NumberField("Minutes", value: $maxSeedingMinutes) }
                 Toggle("After some time without a transfer", isOn: $maxInactiveMinutesEnabled)
-                if maxInactiveMinutesEnabled { NumberField("Minutes:", value: $maxInactiveMinutes) }
+                if maxInactiveMinutesEnabled { NumberField("Minutes", value: $maxInactiveMinutes) }
                 Picker("Then", selection: $shareLimitAction) { ForEach(ShareLimitAction.allCases) { Text($0.label).tag($0.rawValue) } }
-                Text("Applies to all torrents unless overridden per-torrent in Torrent Limits.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            } footer: { Text("For all torrents, except the ones with limits of their own.") }
 
-            Section("Torrent Queueing") {
+            SettingsSection("Torrent Queueing") {
                 Toggle("Enable queueing", isOn: $queueingEnabled)
                 if queueingEnabled {
-                    LabeledContent("Max active downloads:") {
-                        TextField("", value: $maxActiveDownloads, format: .number).frame(width: 70)
-                    }
-                    LabeledContent("Max active uploads:") {
-                        TextField("", value: $maxActiveUploads, format: .number).frame(width: 70)
-                    }
-                    LabeledContent("Max active total:") {
-                        TextField("", value: $maxActiveTotal, format: .number).frame(width: 70)
-                    }
+                    NumberField("Max active downloads", value: $maxActiveDownloads, in: -1...Int(Int32.max))
+                    NumberField("Max active uploads", value: $maxActiveUploads, in: -1...Int(Int32.max))
+                    NumberField("Max active total", value: $maxActiveTotal, in: -1...Int(Int32.max))
                 }
                 if queueingEnabled {
                     Toggle("Don\u{2019}t count slow torrents", isOn: $ignoreSlowTorrents)
@@ -80,11 +68,9 @@ struct BitTorrentSettingsView: View {
                         NumberField("for", value: $slowSeconds, in: 1...86400, unit: "seconds")
                     }
                 }
-                Text("Torrents beyond these limits wait in the queue. Force Start ignores the queue.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+            } footer: { Text("Torrents beyond these limits wait in the queue. Force Start ignores the queue.") }
 
-            Section("Trackers for New Downloads") {
+            SettingsSection("Trackers for New Downloads") {
                 ListSetting(title: "Add these trackers", note: "One per line. Private torrents ignore them.", isOn: $extraTrackersEnabled, text: $extraTrackers)
                 Toggle("Add trackers from a list on the web", isOn: $extraTrackersURLEnabled)
                 if extraTrackersURLEnabled {
@@ -96,19 +82,15 @@ struct BitTorrentSettingsView: View {
                 }
             }
 
-            Section("Privacy") {
-                Picker("Encryption mode:", selection: $encryptionMode) {
+            SettingsSection("Privacy") {
+                Picker("Encryption mode", selection: $encryptionMode) {
                     Text("Prefer encryption").tag(0)
                     Text("Require encryption").tag(1)
                     Text("Disable encryption").tag(2)
                 }
                 Toggle("Enable anonymous mode", isOn: $anonymousMode)
-                Text("Anonymous mode hides the client fingerprint and disables features that leak identity.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            } footer: { Text("Anonymous mode hides the client fingerprint and disables features that leak identity.") }
         }
-        .formStyle(.grouped)
     }
 }
 

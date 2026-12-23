@@ -1,19 +1,23 @@
 import AppKit
 
 /// The titles above a table: small and grey, in line with the values below them, and only the
-/// sorted one is dark. There are no lines between them; one shows under the pointer, where a
-/// column can be made wider.
+/// sorted one is dark. A short line between two of them shows where a column can be made wider,
+/// and it gets stronger under the pointer.
 ///
 /// Only the drawing is new. Sorting, resizing and moving columns are the system's.
 final class QuietHeader: NSTableHeaderView {
     /// The column whose right edge is under the pointer.
     private var edge: Int? { didSet { if edge != oldValue { needsDisplay = true } } }
+    private var pointerArea: NSTrackingArea?
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.filter { $0.owner === self && $0.userInfo?["edge"] != nil }.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
-                                       owner: self, userInfo: ["edge": true]))
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        // Not in `updateTrackingAreas`: AppKit doesn't call it for a header that a table gets later.
+        // This one follows the size by itself.
+        guard window != nil, pointerArea == nil else { return }
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        addTrackingArea(area)
+        pointerArea = area
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -55,8 +59,15 @@ final class QuietHeader: NSTableHeaderView {
             let isSorted = sorted?.key != nil && sorted?.key == column.sortDescriptorPrototype?.key
             draw(column, in: rect, isFirst: index == columns.first, ascending: isSorted ? sorted?.ascending : nil)
         }
+        // The separator colour can hardly be seen in the dark.
+        for index in columns where index != draggedColumn {
+            let x = headerRect(ofColumn: index).maxX, isUnderPointer = index == edge
+            // The end of the table needs none, until the pointer is there.
+            guard isUnderPointer || x < bounds.maxX - 2 else { continue }
+            (isUnderPointer ? NSColor.secondaryLabelColor : .tertiaryLabelColor).setFill()
+            NSRect(x: x - (isUnderPointer ? 2 : 1), y: bounds.midY - (isUnderPointer ? 8 : 6), width: isUnderPointer ? 2 : 1, height: isUnderPointer ? 16 : 12).fill()
+        }
         NSColor.separatorColor.setFill()
-        if let edge { NSRect(x: headerRect(ofColumn: edge).maxX - 1, y: bounds.midY - 8, width: 1, height: 16).fill() }
         NSRect(x: dirtyRect.minX, y: isFlipped ? bounds.maxY - 1 : bounds.minY, width: dirtyRect.width, height: 1).fill()
     }
 

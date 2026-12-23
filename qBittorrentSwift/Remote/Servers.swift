@@ -24,7 +24,8 @@ final class Servers {
         if let server = list.first(where: { $0.id.uuidString == TorrentSettings.text(Self.currentKey) }) { show(server) }
     }
 
-    var currentServer: RemoteServer? { current.remote?.server }
+    /// As it is in the list, because the connection only knows how the server was when it began.
+    var currentServer: RemoteServer? { current.remote.map { remote in list.first { $0.id == remote.server.id } ?? remote.server } }
 
     func add() { draft = RemoteServer() }
 
@@ -40,17 +41,32 @@ final class Servers {
         UserDefaults.standard.set(server?.id.uuidString ?? "", forKey: Self.currentKey)
     }
 
-    func save(_ server: RemoteServer, secret: String) {
+    /// Without `shows`, the main window stays with the torrents it has, unless they are this server's.
+    func save(_ server: RemoteServer, secret: String, shows: Bool = true) {
         Keychain.setPassword(secret, for: server.keychainItem)
         if let index = list.firstIndex(where: { $0.id == server.id }) { list[index] = server } else { list.append(server) }
         store()
-        show(server)
+        if shows || currentServer?.id == server.id { show(server) }
     }
 
     func remove(_ server: RemoteServer) {
         if currentServer?.id == server.id { show(nil) }
         list.removeAll { $0.id == server.id }
         Keychain.setPassword("", for: server.keychainItem)
+        store()
+    }
+
+    /// After a connection. What was found before stays when the server tells nothing.
+    func found(_ kind: RemoteKind?, for server: RemoteServer) {
+        guard let kind, let index = list.firstIndex(where: { $0.id == server.id && $0.address == server.address }), list[index].foundKind != kind else { return }
+        list[index].foundKind = kind
+        store()
+    }
+
+    /// The order is also that of the menus and their shortcuts.
+    func move(_ server: RemoteServer, by step: Int) {
+        guard let index = list.firstIndex(where: { $0.id == server.id }), list.indices.contains(index + step) else { return }
+        list.swapAt(index, index + step)
         store()
     }
 

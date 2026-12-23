@@ -22,7 +22,8 @@ and don't run the same torrent in both apps at once.
 **Server > Add Server…** (or the menu at the top of the sidebar) connects to a qBittorrent on
 another computer over its Web UI, and the whole window then shows that server's torrents. It
 works with qBittorrent 4.1 and later, with a user name and password or, from 5.2, an API key.
-Another SwiftTorrent with web access turned on works too.
+Another SwiftTorrent with web access turned on works too. **Settings > Remote Servers** lists them
+all, says whether each one answers, and adds, changes, sorts and removes them.
 
 - This Mac's own torrents go on while the window shows a server. RSS, automation, web access and
   Settings always belong to this Mac.
@@ -63,6 +64,7 @@ open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift 
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
 `QBT_SETUP_PAGE=3` starts the first-launch window on that page; it shows when the setting `setupDone` is off.
+`QBT_SPOTLIGHT=1` puts the sample torrents in Spotlight, which otherwise only gets real ones.
 `QBT_MOCK_COUNT=5000` makes that a long list that moves, to test the speed.
 
 ## Layout
@@ -72,7 +74,7 @@ qBittorrentSwift/
 ├── qBittorrentSwiftApp.swift     # @main App
 ├── ContentView.swift             # root: toolbar + split view + status bar
 ├── Models/                       # Torrent, TorrentFile, TorrentState, Peer, TrackerInfo, filters
-├── Shortcuts/                    # actions for the Shortcuts app, Spotlight and Siri
+├── Shortcuts/                    # actions for the Shortcuts app, Spotlight and Siri; SpotlightIndex.swift lists the torrents there
 ├── ViewModel/AppModel.swift      # @Observable state; filtering, selection, file toggles
 ├── MockData/MockData.swift       # all sample data (the only thing the backend replaces)
 ├── Views/
@@ -85,6 +87,8 @@ qBittorrentSwift/
 │   ├── AppCommands.swift         # menu bar, Dock and context menu actions
 │   ├── MenuBarPanel.swift        # the panel in the menu bar
 │   ├── MenuBarLabel.swift        # the icon and speeds in the menu bar, their settings and preview
+│   ├── SettingsView.swift        # the settings window: its sidebar and search
+│   ├── Settings/                 # its pages; SettingsPage.swift lists what the search finds
 │   ├── RemovalViews.swift        # the Remove dialog and the bar with Undo
 │   └── ImportSheet.swift         # import from qBittorrent
 ├── Windows/                      # Create Torrent, Execution Log, Statistics

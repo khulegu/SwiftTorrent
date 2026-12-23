@@ -1,228 +1,373 @@
 import SwiftUI
 
-/// Adds a server or changes one. It signs in before it saves, so mistakes show up here.
+/// Adds a server or changes one. The computer is the main thing: its picture, its name and how it
+/// is doing. It signs in before it saves, so mistakes show up here, next to what has to change.
 struct ServerSheet: View {
     @Environment(Servers.self) private var servers
     @Environment(\.dismiss) private var dismiss
     @State var server: RemoteServer
+    /// Whether the main window changes to it afterwards.
+    var showsAfterwards = true
     @State private var secret = ""
-    @State private var problem: RemoteError?
+    /// What the way in was when the dialog opened, to know if there is anything to try.
+    @State private var opened: Access?
+    /// How it went, here or at the last check.
+    @State private var result: ServerChecks.Result?
+    /// A new server that has just answered. It stays on the screen for its picture and its name.
+    @State private var isDone = false
     @State private var attempt: Task<Void, Never>?
     @State private var asksToRemove = false
-    @FocusState private var isTypingSecret: Bool
+    @State private var showsHelp = false
+    @FocusState private var focus: Field?
 
+    private enum Field { case address, name, user, secret }
+
+    private struct Access: Equatable {
+        var address: String, user: String, usesAPIKey: Bool, secret: String
+    }
+
+    private var access: Access { Access(address: server.address, user: server.user, usesAPIKey: server.usesAPIKey, secret: secret) }
     private var isNew: Bool { !servers.list.contains { $0.id == server.id } }
-
-    /// A certificate has its own box, with a button.
-    private var isAboutPassword: Bool { [.wrongPassword, .wrongKey, .needsSignIn].contains(problem) }
+    private var problem: RemoteError? { if case .failed(let error) = result { error } else { nil } }
+    private var certificate: String? { if case .untrustedCertificate(let fingerprint) = problem { fingerprint } else { nil } }
 
     var body: some View {
-        DialogFrame(isNew ? "Control a qBittorrent server" : "Edit server",
-                    note: "Turn on the Web UI in that qBittorrent\u{2019}s options. The address and the port are there too.", width: 440) {
-            Form {
-                TextField("Address", text: $server.address, prompt: Text("192.168.1.20:8080"))
-                if let problem, !isAboutPassword, certificate == nil { ProblemText(text: problem.localizedDescription) }
-                TextField("Name", text: $server.name, prompt: Text(server.url?.host() ?? "Optional"))
-                Picker("Sign in with", selection: $server.usesAPIKey) {
-                    Text("User name and password").tag(false)
-                    Text("API key").tag(true)
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                KindButton(server: $server)
+                TextField("Name", text: $server.name, prompt: Text(server.url?.host() ?? "Name (optional)"))
+                    .textFieldStyle(.plain).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                    .focused($focus, equals: .name).accessibilityLabel("Name")
+                    .padding(.horizontal, 30).padding(.top, 6)
+                ServerStatus(result: result, kind: server.kind, isShort: true) { Text("SwiftTorrent finds out what kind of computer it is.") }
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            .padding(.bottom, 4)
+
+            Group {
+                FieldBox {
+                    FieldRow(title: "Address") {
+                        TextField("Address", text: $server.address, prompt: Text(verbatim: "192.168.1.20:8080")).focused($focus, equals: .address)
+                    }
+                    if let problem, !problem.isAboutSignIn, certificate == nil { ProblemText(text: problem.localizedDescription) }
                 }
-                .fixedSize()
-                if server.usesAPIKey {
-                    SecureField("API key", text: $secret, prompt: Text("From qBittorrent 5.2 or later")).focused($isTypingSecret)
-                } else {
-                    TextField("User name", text: $server.user, prompt: Text("admin"))
-                    SecureField("Password", text: $secret, prompt: Text("Kept in your keychain")).focused($isTypingSecret)
+                if server.isUnprotected {
+                    DialogWarning(text: "This address uses http over the internet, so others on the way can read the password. Use https if the server has it.") { EmptyView() }
                 }
-                if let problem, isAboutPassword { ProblemText(text: problem.localizedDescription) }
+                if let certificate { CertificateBox(fingerprint: certificate) } else { signIn }
             }
-            .formStyle(.columns)
-            if server.isUnprotected {
-                DialogWarning(text: "This address uses http over the internet, so others on the way can read the password. Use https if the server has it.") { EmptyView() }
-            }
-            if let certificate {
-                DialogWarning(text: "This server made its own certificate. That is normal at home. Compare its SHA-256 fingerprint with the one on the server before you trust it.") {
-                    Button("Trust") { trust(certificate) }
-                }
-                Text(certificate).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        } extra: {
-            if attempt != nil {
-                ProgressView().controlSize(.small)
-                Text("Connecting…").foregroundStyle(.secondary)
-            } else if !isNew {
-                Button("Remove…") { asksToRemove = true }
-            }
-        } buttons: {
-            if problem != nil, server.url != nil { Button("Save Anyway") { save() } }
-            CancelButton { attempt?.cancel(); dismiss() }
-            Button("Connect") { connect() }.keyboardShortcut(.defaultAction).disabled(server.url == nil || attempt != nil)
+            .disabled(attempt != nil)
+
+            if isNew, !isDone, problem?.isAboutSignIn != true, certificate == nil { help }
+            buttons.padding(.top, 4)
         }
-        .onAppear { secret = Keychain.password(server.keychainItem) ?? "" }
-        .sheet(isPresented: $asksToRemove) {
-            DialogFrame("Remove \u{201C}\(server.displayName)\u{201D}?") {
-                Text("Its torrents stay on the server. Only the address and the password are forgotten here.").fixedSize(horizontal: false, vertical: true)
-            } buttons: {
-                CancelButton { asksToRemove = false }
-                Button("Remove", role: .destructive) { asksToRemove = false; servers.remove(server); dismiss() }.tint(.red)
+        .padding(20)
+        .frame(width: 400)
+        .onAppear(perform: open)
+        .onChange(of: access) { if access != opened { result = nil; isDone = false } }
+        .sheet(isPresented: $asksToRemove) { RemoveServerDialog(server: server) { dismiss() } }
+    }
+
+    private var signIn: some View {
+        FieldBox {
+            FieldRow(title: "Sign in with") {
+                Picker("Sign in with", selection: $server.usesAPIKey) {
+                    Text("Password").tag(false)
+                    Text("API Key").tag(true)
+                }
+                .pickerStyle(.segmented).fixedSize().frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            Divider()
+            if server.usesAPIKey {
+                FieldRow(title: "API key", isWrong: problem?.isAboutSignIn == true) {
+                    SecureField("API key", text: $secret, prompt: Text("qBittorrent 5.2 or later")).focused($focus, equals: .secret)
+                }
+            } else {
+                FieldRow(title: "User name") {
+                    TextField("User name", text: $server.user, prompt: Text(verbatim: "admin")).focused($focus, equals: .user)
+                }
+                Divider()
+                FieldRow(title: "Password", isWrong: problem?.isAboutSignIn == true) {
+                    SecureField("Password", text: $secret, prompt: Text("Kept in your keychain")).focused($focus, equals: .secret)
+                }
+            }
+            if let problem, problem.isAboutSignIn { ProblemText(text: problem.localizedDescription) }
+        }
+    }
+
+    private var help: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button("Where do I find the address?") { showsHelp.toggle() }
+                .buttonStyle(.link)
+                .accessibilityValue(showsHelp ? "Open" : "Closed")
+            if showsHelp { AddressHelp() }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var buttons: some View {
+        HStack {
+            if !isNew { Button("Remove…") { asksToRemove = true } }
+            if problem != nil, certificate == nil, server.url != nil { Button("Save Anyway") { save(); dismiss() } }
+            Spacer(minLength: 8)
+            if isDone {
+                CloseButton { save(); dismiss() }
+            } else {
+                CancelButton { attempt?.cancel(); dismiss() }
+                Group {
+                    if let certificate {
+                        Button("Trust and Connect") { server.trustedCertificate = certificate; connect() }
+                    } else {
+                        Button(isNew ? "Connect" : "Save") { if !isNew, access == opened, problem == nil { save(); dismiss() } else { connect() } }
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(server.url == nil || attempt != nil)
             }
         }
     }
 
-    private var certificate: String? { if case .untrustedCertificate(let fingerprint) = problem { fingerprint } else { nil } }
+    private func open() {
+        guard opened == nil else { return }
+        secret = Keychain.password(server.keychainItem) ?? ""
+        opened = access
+        if !isNew { result = servers.result(server) }
+        focus = problem?.isAboutSignIn == true ? .secret : isNew ? .address : nil
+    }
 
     private func connect() {
-        problem = nil
-        let server = server, secret = secret   // as they are now, whatever is typed meanwhile
+        result = .checking
+        let server = server, secret = secret, isNew = isNew
         attempt = Task {
             let engine = RemoteEngine(server: server, secret: secret, parser: MockTorrentEngine())
             defer { engine.stop(); attempt = nil }
             do {
                 try await engine.connect()
                 guard !Task.isCancelled else { return }
-                servers.save(server, secret: secret)
-                dismiss()
+                self.server.foundKind = engine.kind ?? knownKind
+                result = .connected(engine.version)
+                if isNew { isDone = true; focus = nil } else { save(); dismiss() }
             } catch {
                 guard !Task.isCancelled else { return }
-                problem = error as? RemoteError ?? .notQBittorrent
-                if isAboutPassword { isTypingSecret = true }
+                let error = error as? RemoteError ?? .notQBittorrent
+                result = .failed(error)
+                focus = error.isAboutSignIn ? .secret : .address
             }
         }
     }
 
-    private func trust(_ fingerprint: String) {
-        server.trustedCertificate = fingerprint
-        connect()
-    }
+    /// What was found at this address before. Another address may be another computer.
+    private var knownKind: RemoteKind? { servers.list.first { $0.id == server.id && $0.address == server.address }?.foundKind }
 
     private func save() {
-        servers.save(server, secret: secret)
-        dismiss()
+        if !isDone, problem != nil { server.foundKind = knownKind }
+        servers.save(server, secret: secret, shows: showsAfterwards)
+        if let result { ServerChecks.shared.note(server, result) }
     }
 }
 
-/// Under the field it is about.
+private extension RemoteError {
+    var isAboutSignIn: Bool { [.wrongPassword, .wrongKey, .needsSignIn].contains(self) }
+}
+
+// MARK: - Its parts
+
+/// The picture of the computer. It is found by itself, and a click chooses another one.
+private struct KindButton: View {
+    @Binding var server: RemoteServer
+    @State private var isChoosing = false
+
+    var body: some View {
+        Button { isChoosing = true } label: {
+            Image(systemName: server.symbol)
+                .font(.system(size: 34, weight: .light))
+                .foregroundStyle(server.kind == nil ? .secondary : .primary)
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: 84, height: 84)
+                .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 22))
+                .contentShape(.rect(cornerRadius: 22))
+        }
+        .buttonStyle(.plain)
+        .animation(.default, value: server.symbol)
+        .help("Choose the kind of computer")
+        .accessibilityLabel("Kind of computer")
+        .accessibilityValue(server.kind?.label ?? "Not known yet")
+        .popover(isPresented: $isChoosing, arrowEdge: .bottom) {
+            VStack(spacing: 8) {
+                HStack(spacing: 2) { ForEach(RemoteKind.allCases) { choice($0) } }
+                if server.chosenKind != nil {
+                    Button("Choose Automatically") { server.chosenKind = nil; isChoosing = false }.controlSize(.small)
+                }
+            }
+            .padding(10)
+        }
+    }
+
+    private func choice(_ kind: RemoteKind) -> some View {
+        Button { server.chosenKind = kind; isChoosing = false } label: {
+            VStack(spacing: 6) {
+                Image(systemName: kind.symbol).font(.system(size: 20)).frame(height: 26)
+                Text(kind.shortLabel).font(.caption)
+            }
+            .frame(width: 70, height: 58)
+            .background(server.kind == kind ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 9))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(kind.label)
+        .accessibilityAddTraits(server.kind == kind ? .isSelected : [])
+    }
+}
+
+/// How a server is doing, in one line with a coloured dot.
+struct ServerStatus<Nothing: View>: View {
+    let result: ServerChecks.Result?
+    let kind: RemoteKind?
+    /// For the dialog, where the whole reason is next to the field.
+    var isShort = false
+    @ViewBuilder let nothing: Nothing
+
+    var body: some View {
+        switch result {
+        case nil: nothing
+        case .checking: line("Connecting…", QB.lock)
+        case .connected(let version): line(version.isEmpty ? "Connected" : ["Connected, qBittorrent \(version)", kind?.place].compactMap(\.self).joined(separator: " "), QB.downloading)
+        case .failed(let error): line(isShort ? short(error) : error.localizedDescription, isShort && isAboutCertificate(error) ? QB.lock : QB.error)
+        }
+    }
+
+    private func isAboutCertificate(_ error: RemoteError) -> Bool { if case .untrustedCertificate = error { true } else { false } }
+
+    private func short(_ error: RemoteError) -> String {
+        switch error {
+        case .wrongPassword, .wrongKey, .needsSignIn: "It answers, but the sign-in failed"
+        case .untrustedCertificate: "Its certificate isn\u{2019}t known"
+        case .badAddress, .unreachable: "No answer"
+        default: "It answers, but something is wrong"
+        }
+    }
+
+    private func line(_ text: String, _ color: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Circle().fill(color).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct FieldBox<Content: View>: View {
+    @ViewBuilder let content: Content
+    var body: some View {
+        VStack(spacing: 0) { content }
+            .textFieldStyle(.plain).labelsHidden()
+            .padding(.horizontal, 12)
+            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 11))
+    }
+}
+
+/// A title on the left and what is typed on the right, as in the settings.
+private struct FieldRow<Input: View>: View {
+    let title: String
+    var isWrong = false
+    @ViewBuilder let input: Input
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(title).accessibilityHidden(true)
+            input.multilineTextAlignment(.trailing).accessibilityLabel(title)
+                .padding(.horizontal, isWrong ? 7 : 0).padding(.vertical, 5)
+                .overlay { if isWrong { RoundedRectangle(cornerRadius: 6).strokeBorder(QB.error, lineWidth: 1.5) } }
+        }
+        .frame(minHeight: 38)
+    }
+}
+
+/// Under the field it is about. On the left, because macOS puts its Passwords button on the right.
 private struct ProblemText: View {
     let text: String
-    var body: some View { Text(text).font(.callout).foregroundStyle(QB.error).fixedSize(horizontal: false, vertical: true) }
-}
-
-/// This Mac and the servers, with a check at the one on screen. For the sidebar and the menu bar.
-struct ServerChoices: View {
-    let servers: Servers
-    var isMenuBar = false
-    @Environment(\.openWindow) private var openWindow
-
     var body: some View {
-        let current = servers.currentServer
-        Toggle(isOn: Binding(get: { current == nil }, set: { _ in if current != nil { servers.show(nil) }; showWindow() })) { Label("This Mac", systemImage: "laptopcomputer") }
-            .keyboardShortcut(shortcut(0))
-        ForEach(Array(servers.list.enumerated()), id: \.element.id) { index, server in
-            Toggle(isOn: Binding(get: { current?.id == server.id }, set: { _ in if current?.id != server.id { servers.show(server) }; showWindow() })) {
-                Label(server.displayName, systemImage: "server.rack")
-            }
-            .keyboardShortcut(shortcut(index + 1))
-        }
-        Divider()
-        Button("Add Server…", systemImage: "plus") { servers.add(); showWindow() }
-        if !servers.list.isEmpty {
-            Menu("Edit Server", systemImage: "pencil") {
-                ForEach(servers.list) { server in Button("\(server.displayName)…") { servers.draft = server; showWindow() } }
-            }
-        }
-        if let address = current?.url { Link(destination: address) { Label("Open Web Page", systemImage: "globe") } }
-    }
-
-    /// The window may be closed or in the Dock when the choice comes from the menu bar.
-    private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
-
-    private func shortcut(_ index: Int) -> KeyboardShortcut? {
-        isMenuBar && index < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: [.command, .control]) : nil
+        Text(text).font(.callout).foregroundStyle(QB.error)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 2).padding(.bottom, 10)
     }
 }
 
-/// At the top of the sidebar: whose torrents these are.
-struct ServerPicker: View {
-    @Environment(Servers.self) private var servers
-    @Environment(AppModel.self) private var model
+private struct CertificateBox: View {
+    let fingerprint: String
 
     var body: some View {
-        Menu {
-            ServerChoices(servers: servers)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: model.isRemote ? "server.rack" : "laptopcomputer").foregroundStyle(.secondary).frame(width: 18)
-                Text(model.remote?.server.displayName ?? "This Mac").fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 4)
-                if model.isRemote {
-                    Circle().fill(tint).frame(width: 7, height: 7).accessibilityLabel(status)
+        VStack(alignment: .leading, spacing: 7) {
+            Text("Is this your server?").font(.headline)
+            Text("It made its own certificate. That is normal at home. Compare this SHA-256 fingerprint with the one on the server before you trust it.")
+                .font(.callout).foregroundStyle(.secondary)
+            Text(fingerprint).font(.caption.monospaced()).textSelection(.enabled)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(13)
+        .background(QB.lock.opacity(0.15), in: .rect(cornerRadius: 11))
+    }
+}
+
+/// The page in qBittorrent's options where the address comes from, as a small picture.
+private struct AddressHelp: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("In qBittorrent on that computer").font(.headline)
+            Text("Tools > Options > Web UI").foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 6) {
+                    Image(systemName: "checkmark.square.fill").foregroundStyle(.blue)
+                    Text("Web User Interface (Remote control)")
                 }
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text("IP address:")
+                    value("*")
+                    Text("Port:").padding(.leading, 6)
+                    value("8080").overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.blue, lineWidth: 2).padding(-2) }
+                }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .contentShape(.rect)
-            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 7))
+            .foregroundStyle(.black)
+            .padding(10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(white: 0.95), in: .rect(cornerRadius: 6))
+            .accessibilityElement(children: .combine)
+            Text("The address is the name or IP of that computer, and this port: **192.168.1.20:8080**").foregroundStyle(.secondary)
         }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help(model.isRemote ? status : "The torrents on this Mac. Click to control a qBittorrent on another computer.")
-        .padding(.horizontal, 10)
-        .padding(.bottom, 6)
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 11))
     }
 
-    private var tint: Color {
-        switch model.connection {
-        case .connected: QB.downloading
-        case .connecting: QB.lock
-        case .failed: QB.error
-        }
-    }
-
-    private var status: String {
-        switch model.connection {
-        case .connected: "Connected, qBittorrent \(model.remote?.version ?? "")"
-        case .connecting: "Connecting…"
-        case .failed(let error): "Not connected. \(error.localizedDescription)"
-        }
+    private func value(_ text: String) -> some View {
+        Text(verbatim: text).padding(.horizontal, 9).padding(.vertical, 1).background(.white).border(.black.opacity(0.2))
     }
 }
 
-/// Above the list, when the torrents in it may be out of date.
-struct ConnectionBanner: View {
+struct RemoveServerDialog: View {
     @Environment(Servers.self) private var servers
-    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let server: RemoteServer
+    var onRemove: () -> Void = {}
 
     var body: some View {
-        if case .failed(let error) = model.connection, !model.torrents.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "wifi.exclamationmark").foregroundStyle(QB.error)
-                Text("Not connected, so this may be out of date. \(error.localizedDescription)").lineLimit(2)
-                Spacer()
-                ConnectionButtons(error: error)
-            }
-            .font(.callout)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
+        DialogFrame("Remove \u{201C}\(server.displayName)\u{201D}?") {
+            Text("Its torrents stay on the server. Only the address and the password are forgotten here.").fixedSize(horizontal: false, vertical: true)
+        } buttons: {
+            CancelButton { dismiss() }
+            Button("Remove", role: .destructive) { servers.remove(server); dismiss(); onRemove() }.tint(.red)
         }
     }
 }
 
-struct ConnectionButtons: View {
-    @Environment(Servers.self) private var servers
-    @Environment(AppModel.self) private var model
-    let error: RemoteError
-
-    var body: some View {
-        Button("Try Again") { model.remote?.reconnect() }
-        Button("Edit Server…") { servers.draft = model.remote?.server }
-    }
+#Preview("New") {
+    ServerSheet(server: RemoteServer())
+        .environment(Servers(local: AppModel()))
 }
 
-#Preview("Server") {
+#Preview("Over the internet") {
     ServerSheet(server: RemoteServer(name: "Home", address: "http://203.0.113.7:8080", user: "admin"))
         .environment(Servers(local: AppModel()))
 }

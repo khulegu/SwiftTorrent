@@ -3,7 +3,7 @@ import Foundation
 
 /// What can go wrong, in words that Shortcuts shows.
 enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
-    case notReady, locked, noLink, notATorrent, alreadyInList(String), timeIsOver
+    case notReady, locked, noLink, notATorrent, alreadyInList(String), timeIsOver, gone
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
@@ -13,6 +13,7 @@ enum ShortcutError: Error, CustomLocalizedStringResourceConvertible {
         case .notATorrent: "This isn’t a torrent file, or it is damaged."
         case .alreadyInList(let name): "“\(name)” is already in the list."
         case .timeIsOver: "This time is already over."
+        case .gone: "This torrent isn’t in the list any more."
         }
     }
 }
@@ -30,7 +31,7 @@ extension AppModel {
 
     func ids(of entities: [TorrentEntity]) -> Set<Torrent.ID> {
         let hashes = Set(entities.map(\.id))
-        return Set(torrents.filter { hashes.contains($0.hash.isEmpty ? $0.name : $0.hash) }.map(\.id))
+        return Set(torrents.filter { hashes.contains($0.spotlightID) }.map(\.id))
     }
 }
 
@@ -115,6 +116,51 @@ struct StopTorrentsIntent: AppIntent {
     }
 }
 
+/// Also what happens when a torrent is chosen in Spotlight.
+struct OpenTorrentIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Open Torrent"
+    static let description = IntentDescription("Opens SwiftTorrent with a torrent selected.")
+    @Parameter(title: "Torrent") var target: TorrentEntity
+    static var parameterSummary: some ParameterSummary { Summary("Open \(\.$target)") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await AppModel.showFromSpotlight(target.id)
+        return .result()
+    }
+}
+
+struct ShowTorrentInFinderIntent: AppIntent {
+    static let title: LocalizedStringResource = "Show Torrent in Finder"
+    static let description = IntentDescription("Shows the files of a torrent in Finder.")
+    @Parameter(title: "Torrent") var torrent: TorrentEntity
+    static var parameterSummary: some ParameterSummary { Summary("Show \(\.$torrent) in Finder") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        let model = try await AppModel.forShortcuts(showsNames: true)
+        guard let id = model.ids(of: [torrent]).first else { throw ShortcutError.gone }
+        model.showInFinder(id)
+        return .result()
+    }
+}
+
+/// For "Search in App", when Spotlight finds more than it can show.
+@available(macOS 14.2, *)
+struct SearchTorrentsIntent: ShowInAppSearchResultsIntent {
+    static let title: LocalizedStringResource = "Search Torrents"
+    static let description = IntentDescription("Opens SwiftTorrent and finds torrents in the list.")
+    static let searchScopes: [StringSearchScope] = [.general]
+    @Parameter(title: "Text") var criteria: StringSearchCriteria
+    static var parameterSummary: some ParameterSummary { Summary("Find \(\.$criteria) in the list") }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        try await AppModel.searchFromSpotlight(criteria.term)
+        return .result()
+    }
+}
+
 struct StartAllTorrentsIntent: AppIntent {
     static let title: LocalizedStringResource = "Start All Torrents"
     static let description = IntentDescription("Starts every torrent on this Mac.")
@@ -180,6 +226,10 @@ struct TorrentShortcuts: AppShortcutsProvider {
                     shortTitle: "Full Speed", systemImageName: "hare")
         AppShortcut(intent: AddTorrentLinkIntent(), phrases: ["Add a torrent to \(.applicationName)"],
                     shortTitle: "Add Torrent Link", systemImageName: "link")
+        AppShortcut(intent: OpenTorrentIntent(), phrases: ["Open a torrent in \(.applicationName)"],
+                    shortTitle: "Open Torrent", systemImageName: "arrow.up.forward.app")
+        AppShortcut(intent: ShowTorrentInFinderIntent(), phrases: ["Show a torrent of \(.applicationName) in Finder"],
+                    shortTitle: "Show in Finder", systemImageName: "folder")
     }
 }
 

@@ -46,11 +46,11 @@ struct UpdateSettingsSection: View {
     @Bindable var updates: Updates
 
     var body: some View {
-        Section {
+        SettingsSection("Updates") {
             Toggle("Check for updates automatically", isOn: $updates.checksAutomatically)
             Toggle("Install updates when SwiftTorrent quits", isOn: $updates.installsAutomatically)
                 .disabled(!updates.checksAutomatically)
-        } header: { Text("Updates") } footer: {
+        } footer: {
             Text("SwiftTorrent asks GitHub once a day if there is a new version.")
         }
     }

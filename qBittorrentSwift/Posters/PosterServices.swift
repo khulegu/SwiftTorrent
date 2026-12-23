@@ -28,8 +28,8 @@ enum PosterError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .noKey: "Films need a key from TMDB. You can add it in Settings > Behavior."
-        case .wrongKey: "TMDB doesn\u{2019}t know this key. Check it in Settings > Behavior."
+        case .noKey: "Films need a key from TMDB. You can add it in Settings > Interface."
+        case .wrongKey: "TMDB doesn\u{2019}t know this key. Check it in Settings > Interface."
         case .answer(let code): "The service answered with error \(code). Try again later."
         }
     }

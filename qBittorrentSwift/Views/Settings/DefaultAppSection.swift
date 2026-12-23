@@ -10,7 +10,7 @@ struct DefaultAppSection: View {
     private var others: [OpenedItem] { OpenedItem.allCases.filter { apps[$0] == nil || !$0.isOurs } }
 
     var body: some View {
-        Section {
+        SettingsSection("Default App") {
             ForEach(OpenedItem.allCases) { item in
                 LabeledContent(item.label) {
                     HStack(spacing: 5) {
@@ -30,7 +30,7 @@ struct DefaultAppSection: View {
                     }
                 }
             }
-        } header: { Text("Default App") } footer: {
+        } footer: {
             Text("The app that opens when you double-click a torrent file or click a magnet link.")
         }
         .onAppear(perform: read)

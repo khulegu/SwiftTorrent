@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -27,10 +28,15 @@ struct ContentView: View {
         }
         .onPasteCommand(of: [UTType.plainText, UTType.url]) { _ in model.paste() }
         .onOpenURL { if Setup.shared.isNeeded { Setup.shared.open($0) } else { model.open([$0]) } }
+        // Before macOS 15; later ones use OpenTorrentIntent.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let id = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+            Task { try? await AppModel.showFromSpotlight(id) }
+        }
         .modifier(TorrentPrompts(model: model))
         .onAppear {
             let environment = ProcessInfo.processInfo.environment
-            if environment["QBT_OPEN_SETTINGS"] != nil { Task { openSettings() } }
+            if let page = environment["QBT_OPEN_SETTINGS"] { SettingsNavigator.shared.open(SettingsPage(rawValue: page) ?? .general); Task { openSettings() } }
             if let file = environment["QBT_ADD_FILE"] { model.open([URL(fileURLWithPath: file)]) }
         }
     }
@@ -107,7 +113,7 @@ private struct TorrentListPlaceholder: View {
             switch model.connection {
             case .failed(let error):
                 ContentUnavailableView {
-                    Label("Can\u{2019}t Connect to \(server.displayName)", systemImage: "server.rack")
+                    Label("Can\u{2019}t Connect to \(server.displayName)", systemImage: server.symbol)
                 } description: {
                     Text(error.localizedDescription)
                 } actions: {
@@ -115,7 +121,7 @@ private struct TorrentListPlaceholder: View {
                 }
             default:
                 ContentUnavailableView {
-                    Label("Connecting to \(server.displayName)…", systemImage: "server.rack")
+                    Label("Connecting to \(server.displayName)…", systemImage: server.symbol)
                 } actions: {
                     ProgressView().controlSize(.small)
                 }
