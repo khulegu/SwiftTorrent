@@ -30,9 +30,15 @@ final class QuietHeader: NSTableHeaderView {
         edge = nil
     }
 
+    /// A title or an edge is being dragged. New values must wait: with them SwiftUI puts the columns
+    /// back in their old order, and the pointer then holds another column.
+    private(set) static var isHeld = false
+
     /// The system follows the pointer until the button is up.
     override func mouseDown(with event: NSEvent) {
+        Self.isHeld = true
         super.mouseDown(with: event)
+        Self.isHeld = false
         if let now = window?.mouseLocationOutsideOfEventStream { findEdge(at: convert(now, from: nil)) }
     }
 
