@@ -326,7 +326,7 @@ final class AppModel {
     }
 
     private func engineChanged() {
-        showTorrents()
+        if !QuietHeader.isHeld { showTorrents() }
         PosterStore.shared.update(torrents)
         stats = engine.stats
         // A change by hand comes in between, and isn't one of the seconds that are counted.
