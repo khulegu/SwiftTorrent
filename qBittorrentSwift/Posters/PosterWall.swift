@@ -13,47 +13,43 @@ enum ListStyle: String, CaseIterable, Identifiable {
 /// The torrents as a wall of posters. Clicks, keys and menus do the same as in the list.
 struct PosterWall: View {
     @Environment(AppModel.self) private var model
+
+    var body: some View {
+        // Apart from everything that reads the torrents. They change every second, and the menu would be
+        // built again while it is open, which closes its submenu.
+        PosterGrid().contextMenu { WallMenu(model: model) }
+    }
+}
+
+private struct PosterGrid: View {
+    @Environment(AppModel.self) private var model
     /// Where a range starts, and which one the arrow keys move from.
     @State private var anchor: Torrent.ID?
     @State private var current: Torrent.ID?
     @State private var pointer = WallPointer()
     @FocusState private var isFocused: Bool
 
-    private static let tileWidth: CGFloat = 128, spacing: CGFloat = 8, margin: CGFloat = 14
+    static let tileWidth: CGFloat = 128, spacing: CGFloat = 8, margin: CGFloat = 14
 
     var body: some View {
-        let torrents = model.filteredTorrents
         GeometryReader { area in
             let columns = max(1, Int((area.size.width - 2 * Self.margin + Self.spacing) / (Self.tileWidth + Self.spacing)))
             ScrollViewReader { scroller in
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: Self.tileWidth), spacing: Self.spacing), count: columns), spacing: 10) {
-                        ForEach(torrents) { torrent in
-                            PosterTile(torrent: torrent, poster: PosterStore.shared.poster(for: torrent), isSelected: model.selection.contains(torrent.id))
-                                .background(TileMarker(id: torrent.id, pointer: pointer))
-                                .draggable(TorrentDrag(id: torrent.id))
-                                .simultaneousGesture(TapGesture(count: 2).onEnded { model.doubleClick(torrent.id) })
-                                .simultaneousGesture(TapGesture().onEnded { click(torrent.id, in: torrents) })
-                                .accessibilityAction { click(torrent.id, in: torrents) }
-                                // Outside the gestures, or a click on a button would select the torrent too.
-                                .modifier(PosterButtons(model: model, id: torrent.id))
-                                .id(torrent.id)
-                        }
-                    }
-                    .padding(Self.margin)
-                    .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top)
-                    .background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; isFocused = true } }
+                    PosterTiles(columns: columns, pointer: pointer, click: click)
+                        .padding(Self.margin)
+                        .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top)
+                        .background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; isFocused = true } }
                 }
-                .contextMenu { WallMenu(model: model) }
                 .focusable()
                 .focusEffectDisabled()
                 .focused($isFocused)
                 .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                     let step = switch press.key { case .leftArrow: -1; case .rightArrow: 1; case .upArrow: -columns; default: columns }
-                    return move(step, isExtending: press.modifiers.contains(.shift), in: torrents, scroller)
+                    return move(step, isExtending: press.modifiers.contains(.shift), scroller)
                 }
                 .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
-                .onCommand(#selector(NSResponder.selectAll(_:))) { model.selection = Set(torrents.map(\.id)) }
+                .onCommand(#selector(NSResponder.selectAll(_:))) { model.selection = Set(model.filteredTorrents.map(\.id)) }
                 .onChange(of: model.revealCount) { if let id = model.selectionSummary.primary { scroller.scrollTo(id) } }
             }
         }
@@ -62,17 +58,17 @@ struct PosterWall: View {
         .background(TileMarker(id: nil, pointer: pointer))
         .onAppear { pointer.start { select($0) } }
         .onDisappear { pointer.stop() }
-        .safeAreaInset(edge: .top, spacing: 0) { if !PosterStore.shared.isOn, !model.torrents.isEmpty { PostersOffBar() } }
+        .safeAreaInset(edge: .top, spacing: 0) { PostersOffBar() }
     }
 
-    private func click(_ id: Torrent.ID, in torrents: [Torrent]) {
+    private func click(_ id: Torrent.ID) {
         isFocused = true
         let keys = NSEvent.modifierFlags.union(NSApp.currentEvent?.modifierFlags ?? [])
         if keys.contains(.command) {
             model.selection.formSymmetricDifference([id])
             anchor = id
         } else if keys.contains(.shift), let anchor {
-            model.selection = range(anchor, id, in: torrents)
+            model.selection = range(anchor, id)
         } else {
             model.selection = [id]
             anchor = id
@@ -90,7 +86,8 @@ struct PosterWall: View {
         current = id
     }
 
-    private func move(_ step: Int, isExtending: Bool, in torrents: [Torrent], _ scroller: ScrollViewProxy) -> KeyPress.Result {
+    private func move(_ step: Int, isExtending: Bool, _ scroller: ScrollViewProxy) -> KeyPress.Result {
+        let torrents = model.filteredTorrents
         guard !torrents.isEmpty else { return .ignored }
         let start = (current.flatMap { model.selection.contains($0) ? $0 : nil } ?? model.selectionSummary.primary)
             .flatMap { id in torrents.firstIndex { $0.id == id } }
@@ -99,7 +96,7 @@ struct PosterWall: View {
         let id = torrents[next].id
         if isExtending, let from = anchor ?? start.map({ torrents[$0].id }) {
             anchor = from
-            model.selection = range(from, id, in: torrents)
+            model.selection = range(from, id)
         } else {
             model.selection = [id]
             anchor = id
@@ -109,9 +106,33 @@ struct PosterWall: View {
         return .handled
     }
 
-    private func range(_ from: Torrent.ID, _ to: Torrent.ID, in torrents: [Torrent]) -> Set<Torrent.ID> {
+    private func range(_ from: Torrent.ID, _ to: Torrent.ID) -> Set<Torrent.ID> {
+        let torrents = model.filteredTorrents
         guard let a = torrents.firstIndex(where: { $0.id == from }), let b = torrents.firstIndex(where: { $0.id == to }) else { return [to] }
         return Set(torrents[min(a, b)...max(a, b)].map(\.id))
+    }
+}
+
+private struct PosterTiles: View {
+    @Environment(AppModel.self) private var model
+    let columns: Int
+    let pointer: WallPointer
+    let click: (Torrent.ID) -> Void
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: PosterGrid.tileWidth), spacing: PosterGrid.spacing), count: columns), spacing: 10) {
+            ForEach(model.filteredTorrents) { torrent in
+                PosterTile(torrent: torrent, poster: PosterStore.shared.poster(for: torrent), isSelected: model.selection.contains(torrent.id))
+                    .background(TileMarker(id: torrent.id, pointer: pointer))
+                    .draggable(TorrentDrag(id: torrent.id))
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { model.doubleClick(torrent.id) })
+                    .simultaneousGesture(TapGesture().onEnded { click(torrent.id) })
+                    .accessibilityAction { click(torrent.id) }
+                    // Outside the gestures, or a click on a button would select the torrent too.
+                    .modifier(PosterButtons(model: model, id: torrent.id) { pointer.openMenu(of: torrent.id) })
+                    .id(torrent.id)
+            }
+        }
     }
 }
 
@@ -147,6 +168,17 @@ private final class WallPointer {
     func stop() {
         monitor.map(NSEvent.removeMonitor)
         monitor = nil
+    }
+
+    /// As a right click on the button with the dots, also when it was pressed without the pointer.
+    func openMenu(of id: Torrent.ID) {
+        guard let marker = markers.allObjects.first(where: { $0.id == id && $0.window != nil }), let window = marker.window else { return }
+        let top = marker.isFlipped ? marker.bounds.minY : marker.bounds.maxY, down: CGFloat = marker.isFlipped ? 1 : -1
+        let dots = NSPoint(x: marker.bounds.midX + PosterTile.posterWidth / 2 - 21, y: top + down * (PosterTile.margin + PosterTile.posterWidth * 1.5 - 21))
+        for type in [NSEvent.EventType.rightMouseDown, .rightMouseUp] {
+            NSEvent.mouseEvent(with: type, location: marker.convert(dots, to: nil), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1).map { NSApp.postEvent($0, atStart: false) }
+        }
     }
 
     func markers(at point: NSPoint, in window: NSWindow?) -> [TileMarker.Marker] {
@@ -193,8 +225,9 @@ private struct WallMenu: View {
 private struct PosterButtons: ViewModifier {
     let model: AppModel
     let id: Torrent.ID
+    let openMenu: () -> Void
     @State private var isHovered = false
-    /// The glass is only made for posters that were pointed at. It stays, so that its menu isn't cut off when the pointer leaves.
+    /// The glass is only made for posters that were pointed at.
     @State private var wasHovered = false
 
     func body(content: Content) -> some View {
@@ -224,17 +257,10 @@ private struct PosterButtons: ViewModifier {
             .help(summary.canStart ? "Start" : "Stop")
             .accessibilityLabel(summary.canStart ? "Start" : "Stop")
             Spacer()
-            // Like a right click: on one of several selected torrents it is about all of them.
-            Menu {
-                TorrentActions(model: model, summary: model.selection.contains(id) ? model.selectionSummary : summary).labelStyle(.titleAndIcon)
-            } label: {
-                Image(systemName: "ellipsis").modifier(PictureButtonGlass())
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More")
-            .accessibilityLabel("More")
+            // The same as a right click on the poster.
+            Button(action: openMenu) { Image(systemName: "ellipsis").modifier(PictureButtonGlass()) }
+                .help("More")
+                .accessibilityLabel("More")
         }
         .buttonStyle(.plain)
         .padding(7)
@@ -281,7 +307,13 @@ private struct PosterTile: View {
 
 /// Without posters the wall is only icons, so it says how to get them, and what that sends.
 private struct PostersOffBar: View {
+    @Environment(AppModel.self) private var model
+
     var body: some View {
+        if !PosterStore.shared.isOn, !model.torrents.isEmpty { bar }
+    }
+
+    private var bar: some View {
         HStack(spacing: 10) {
             Image(systemName: "photo.on.rectangle.angled").foregroundStyle(.secondary)
             Text("Posters are off. To find them, SwiftTorrent sends the titles of films, TV shows and games to TMDB, TVmaze and Steam. Private torrents are never sent.")
