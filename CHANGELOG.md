@@ -10,6 +10,7 @@ What changed for the people who use the app, newest first.
 - In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
 - The search field only filters the list, with nothing under it. It shows its shortcut, ⌘F, and the line under the title
   says what you search for: Searching for “rick”, 1 torrent.
+- In the poster view, the menu of a torrent stays still while you use it. Before, its submenus closed when a speed changed.
 - In a narrow window the list opens at the names. Before, it could open at its right end, with the names cut off.
 - The empty RSS and Search pages have their buttons at the top, not in the middle.
 - The About window is small and calm now. A click on the version copies it, for a bug report. The licenses have their own
