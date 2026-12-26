@@ -53,7 +53,6 @@ struct SelectionSummary: Equatable {
     /// checkmarks show its state.
     var primary: Torrent.ID?
     var name = ""
-    var size: Int64 = 0
     var category = ""
     var tags: [String] = []
     var isSequential = false
@@ -148,6 +147,21 @@ final class AppModel {
     private var closedDetails = false
     var torrentSort = [KeyPathComparator(\Torrent.name)] {
         didSet { sortTorrents(); listChanged() }
+    }
+    /// The order that the last look of the list replaced, because it has no such column, and what came instead.
+    @ObservationIgnored private var replacedSort: (old: [KeyPathComparator<Torrent>], new: [KeyPathComparator<Torrent>])?
+
+    /// Keeps the order when the look of the list changes, and gives the old one back on the way back.
+    func adaptSort(to look: TableLook) {
+        if let replaced = replacedSort, replaced.new == torrentSort, look.adapted(replaced.old) == replaced.old {
+            torrentSort = replaced.old
+            replacedSort = nil
+            return
+        }
+        let adapted = look.adapted(torrentSort)
+        guard adapted != torrentSort else { return }
+        replacedSort = (torrentSort, adapted)
+        torrentSort = adapted
     }
 
     /// View > Group By, for the list. The groups that are closed stay closed until the app quits.
@@ -512,7 +526,7 @@ final class AppModel {
         let visible = listedTorrents.filter { ids.contains($0.id) }
         guard let primary = visible.first else { return SelectionSummary() }
         return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
-                                size: visible.reduce(0) { $0 + $1.selectedSize }, category: primary.category, tags: primary.tags,
+                                category: primary.category, tags: primary.tags,
                                 isSequential: primary.sequential, isFirstLastPiece: primary.firstLastPiece,
                                 isSuperSeeding: primary.superSeeding, isAutoManaged: primary.isAutoManaged,
                                 usesDHT: primary.usesDHT, usesPeX: primary.usesPeX, usesLSD: primary.usesLSD,

@@ -4,6 +4,13 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The list has two looks. Minimal has long names and fewer columns: the state is in the progress bar, and there is one
+  speed. The technical part of a name, such as `1080p.WEB.H264` or `[FitGirl Repack]`, is grey and gives way first when
+  there is little room. Expanded is the list as it was, with every number. Choose in Settings > Interface; each look keeps
+  its own columns. The first launch asks too, with Minimal chosen. If you already use the app, you keep Expanded.
+- Columns you made wider keep their width when you go to the posters and back.
+- The app is called SwiftTorrent everywhere: also to peers and trackers, and in the name of its folder in
+  `~/Library/Application Support`. The old folder gets the new name by itself at the next start.
 - After you remove a torrent, its files go to the Trash at once. Before, that could take ten seconds, and adding a torrent
   in that time stopped the whole app for three.
 - Adding a torrent again right after you removed it can no longer put its new files in the Trash.
@@ -42,8 +49,6 @@ What changed for the people who use the app, newest first.
 - While the app is locked, the menu bar can no longer add, change or show torrents.
 - Speed and Share Limits changes every torrent you chose, also one that leaves the filter while the dialog is open.
 - In the poster view, a right click on the status bar no longer selects the poster under it.
-- Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
-  Category, Move To, Remove, and a cross to select none.
 - The list and the details go on under the status bar, blurred.
 - In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
 - The search field only filters the list, with nothing under it. It shows its shortcut, ⌘F, and the line under the title

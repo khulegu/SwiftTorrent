@@ -18,11 +18,18 @@ enum TorrentGrouping: String, CaseIterable, Identifiable {
     /// The torrents keep their order inside a group.
     func groups(of torrents: [Torrent], now: Date = .now) -> [TorrentGroup] {
         Dictionary(grouping: torrents) { place(of: $0, now: now) }
-            .sorted { $0.key.rank != $1.key.rank ? $0.key.rank < $1.key.rank : $0.key.name.localizedStandardCompare($1.key.name) == .orderedAscending }
+            .sorted { $0.key.isBefore($1.key) }
             .map { TorrentGroup(id: "\(rawValue)/\($0.key.name)", name: $0.key.name, torrents: $0.value) }
     }
 
-    private struct Place: Hashable { let rank: Int, name: String }
+    private struct Place: Hashable {
+        let rank: Int, name: String
+
+        func isBefore(_ other: Place) -> Bool {
+            if rank != other.rank { return rank < other.rank }
+            return name.localizedStandardCompare(other.name) == .orderedAscending
+        }
+    }
 
     private func place(of torrent: Torrent, now: Date) -> Place {
         switch self {

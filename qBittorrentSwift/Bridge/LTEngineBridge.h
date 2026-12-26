@@ -224,7 +224,8 @@ typedef NS_ENUM(NSInteger, LTRemovedFiles) { LTRemovedFilesKeep, LTRemovedFilesT
 
 /// Creates the session and reloads any saved torrents from the resume directory.
 /// Peer exchange is a session plugin, so it can only be chosen here.
-- (instancetype)initWithDefaultSavePath:(NSString *)savePath enablePeX:(BOOL)enablePeX;
+/// dataFolder: where the torrents are remembered between launches.
+- (instancetype)initWithDefaultSavePath:(NSString *)savePath dataFolder:(NSString *)dataFolder enablePeX:(BOOL)enablePeX;
 
 /// Drain alerts (persisting resume data as it arrives) and return the whole session state.
 /// Safe to call from a background queue while the other methods run on the main thread;

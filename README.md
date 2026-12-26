@@ -1,4 +1,4 @@
-# qBittorrentSwift
+# SwiftTorrent
 
 A native macOS qBittorrent-style torrent client, written in SwiftUI on top of
 **libtorrent-rasterbar** (linked in-process via an Objective-C++ bridge — no WebUI, no Qt).
@@ -51,6 +51,8 @@ all, says whether each one answers, and adds, changes, sorts and removes them.
 
 ## Build & run
 
+The project, its module and the source folder still have the old name, qBittorrentSwift.
+
 Open in Xcode and press ⌘R:
 
 ```sh
@@ -61,7 +63,7 @@ Or from the command line:
 
 ```sh
 xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift -configuration Debug build
-open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift -configuration Debug -showBuildSettings 2>/dev/null | awk '/ BUILT_PRODUCTS_DIR /{print $3}')/qBittorrentSwift.app"
+open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift -configuration Debug -showBuildSettings 2>/dev/null | awk '/ BUILT_PRODUCTS_DIR /{print $3}')/SwiftTorrent.app"
 ```
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
@@ -83,7 +85,7 @@ qBittorrentSwift/
 ├── Views/
 │   ├── MainToolbar.swift         # customizable toolbar
 │   ├── SidebarView.swift         # STATUS / CATEGORIES / TAGS / TRACKERS
-│   ├── TorrentTableView.swift    # the torrent list, and its groups
+│   ├── TorrentTableView.swift    # the torrent list in its two looks, and its groups
 │   ├── DetailPanelView.swift     # bottom panel and its tabs
 │   ├── Detail/                   # General, Trackers, Peers, HTTP Sources, Content, Speed tabs
 │   ├── AppCommands.swift         # menu bar, Dock and context menu actions
@@ -113,7 +115,7 @@ QuickLookExtension/               # Space on a .torrent file in Finder: its own 
 `Engine/LibTorrentEngine.swift`, which polls `Bridge/LTEngineBridge` (Objective-C++) once
 a second and maps the libtorrent session onto the models. Categories, tags and custom
 names — which libtorrent has no concept of — are kept and persisted by the engine;
-resume data is written under `~/Library/Application Support/qBittorrentSwift/`.
+resume data is written under `~/Library/Application Support/SwiftTorrent/`.
 
 A torrent removed in the window only leaves the list at first: it is stopped, and the engine
 removes it after 10 seconds, unless Undo is pressed. Its files go to the Trash once libtorrent has
@@ -123,7 +125,7 @@ closed them. Requests from web access and share limits act at once, and delete f
 
 Off until someone turns them on. `TitleGuess` reads a title and a year from a torrent's name;
 `PosterStore` asks one service about each title, once, and keeps the pictures in
-`~/Library/Application Support/qBittorrentSwift/Posters/`. Only the title and the year are sent, and
+`~/Library/Application Support/SwiftTorrent/Posters/`. Only the title and the year are sent, and
 never those of a private torrent, or of one whose server doesn't say if it is private. TMDB wants a
 key from every user; it is kept in the Keychain.
 

@@ -2,19 +2,6 @@ import SwiftUI
 
 // Liquid Glass where there is any, only for controls that float over the list. Before macOS 26 they get the older blur.
 
-/// A capsule with a few actions.
-struct FloatingCapsule: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular, in: .capsule)
-        } else {
-            content.background(.regularMaterial, in: .capsule)
-                .overlay { Capsule().strokeBorder(.separator) }
-                .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-        }
-    }
-}
-
 /// A round button on a picture. Slightly dark, so that the white sign is clear on a light picture too.
 struct PictureButtonGlass: ViewModifier {
     func body(content: Content) -> some View {

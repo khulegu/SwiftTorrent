@@ -118,6 +118,9 @@ struct Torrent: Identifiable {
 
     // Comparable projections so every table column can share one KeyPathComparator type.
     var statusSort: String { statusLabel }
+    var stateSort: StateOrder { StateOrder(state: state.shortName, progress: progress) }
+    /// The one speed of the Minimal table: the download while there is one, and the upload after that.
+    var shownSpeed: Int64 { downloadSpeed > 0 ? downloadSpeed : uploadSpeed }
     var etaSort: Int { eta ?? .max }
     var queueLabel: String { queuePosition >= 0 ? "\(queuePosition + 1)" : "" }
     var queueSort: Int { queuePosition >= 0 ? queuePosition : .max }
