@@ -8,8 +8,24 @@ struct TorrentTitle: View {
 
     var body: some View {
         let title = NameParts.title(of: name)
+        if title.utf16.count < name.utf16.count, startsFromTheRight {
+            // Hebrew, Arabic: only as one text the grey part comes on the left side.
+            (Text(title).foregroundStyle(titleStyle) + Text(name.dropFirst(title.count)).foregroundStyle(.quiet)).lineLimit(1).truncationMode(.middle)
+        } else {
+            parts(title)
+        }
+    }
+
+    private var titleStyle: AnyShapeStyle { isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary) }
+
+    private var startsFromTheRight: Bool {
+        guard let letter = name.unicodeScalars.first(where: \.properties.isAlphabetic)?.value else { return false }
+        return [0x590...0x8FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x10800...0x10FFF, 0x1E800...0x1EFFF].contains { $0.contains(letter) }
+    }
+
+    private func parts(_ title: String) -> some View {
         TitleFirst {
-            Text(title).foregroundStyle(isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary)).truncationMode(.middle)
+            Text(title).foregroundStyle(titleStyle).truncationMode(.middle)
             if title.utf16.count < name.utf16.count {
                 Text(name.dropFirst(title.count)).foregroundStyle(.quiet).truncationMode(.tail)
             }
@@ -48,6 +64,7 @@ private struct TitleFirst: Layout {
         ForEach([420, 300, 200, 150, 110], id: \.self) { (width: CGFloat) in
             TorrentTitle(name: "Harbor.Lights.of.the.North.S02E05.1080p.WEB.H264-ORCA", isQuiet: false).frame(width: width, alignment: .leading).border(.quaternary)
         }
+        TorrentTitle(name: "שלום עולם (2019) [1080p]", isQuiet: false)
     }
     .padding()
 }

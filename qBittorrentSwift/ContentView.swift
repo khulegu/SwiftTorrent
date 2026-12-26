@@ -83,11 +83,13 @@ private struct TorrentListPane: View {
     @Environment(AppModel.self) private var model
     @State private var isDropTarget = false
     @AppStorage(ListStyle.key) private var style = ListStyle.list
+    @AppStorage(TableLook.key) private var tableLook = TableLook.expanded
 
     var body: some View {
         ZStack {
             switch style {
-            case .list: TorrentTableView()
+            // A new view for each look: one that gets other columns later forgets how wide they were.
+            case .list: TorrentTableView(look: tableLook).id(tableLook)
             case .posters: PosterWall()
             }
         }

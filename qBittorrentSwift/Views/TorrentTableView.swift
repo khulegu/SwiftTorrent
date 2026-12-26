@@ -7,11 +7,15 @@ struct TorrentTableView: View {
     @AppStorage("alternatingRows") private var alternatingRows = true
 
     /// Which columns show, their order and width. Kept between launches.
-    @AppStorage("torrentTableColumns") private var storedColumns = TableColumnCustomization<Torrent>()
+    @AppStorage private var storedColumns: TableColumnCustomization<Torrent>
     @State private var columnCustomization = TableColumnCustomization<Torrent>()
-    @AppStorage("minimalTableColumns") private var storedMinimal = TableColumnCustomization<Torrent>()
-    @State private var minimalCustomization = TableColumnCustomization<Torrent>()
-    @AppStorage(TableLook.key) private var look = TableLook.expanded
+    @State private var isPacked = false
+    private let look: TableLook
+
+    init(look: TableLook) {
+        self.look = look
+        _storedColumns = AppStorage(wrappedValue: TableColumnCustomization(), look == .minimal ? "minimalTableColumns" : "torrentTableColumns")
+    }
 
     var body: some View {
         ScrollViewReader { scroller in
@@ -56,12 +60,16 @@ struct TorrentTableView: View {
             .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
             .onAppear {
                 columnCustomization = storedColumns
-                minimalCustomization = storedMinimal
-                model.torrentSort = look.adapted(model.torrentSort)
+                model.adaptSort(to: look)
             }
-            .onChange(of: look) { model.torrentSort = look.adapted(model.torrentSort) }
-            .onChange(of: minimalCustomization) { storedMinimal = minimalCustomization }
-            .onChange(of: columnCustomization) { storedColumns = columnCustomization }
+            .onChange(of: columnCustomization) { if isPacked { storedColumns = columnCustomization } }
+    }
+
+    private var packing: Binding<Bool> {
+        Binding { isPacked } set: { packed in
+            isPacked = packed
+            if storedColumns != TableColumnCustomization() { columnCustomization = storedColumns }
+        }
     }
 
     @ViewBuilder
@@ -71,19 +79,19 @@ struct TorrentTableView: View {
         // Two tables, because the columns of one can't change while it is on screen.
         switch look {
         case .minimal:
-            Table(of: Torrent.self, selection: $model.selection, sortOrder: $model.torrentSort, columnCustomization: $minimalCustomization) {
+            Table(of: Torrent.self, selection: $model.selection, sortOrder: $model.torrentSort, columnCustomization: $columnCustomization) {
                 minimalColumns
                 numberColumns
                 hiddenColumns
             } rows: { rows }
-            .modifier(TorrentListStyle(striped: alternatingRows) { model.torrentClicked() })
+            .modifier(TorrentListStyle(striped: alternatingRows, isPacked: packing) { model.torrentClicked() })
         case .expanded:
             Table(of: Torrent.self, selection: $model.selection, sortOrder: $model.torrentSort, columnCustomization: $columnCustomization) {
                 expandedColumns
                 numberColumns
                 hiddenColumns
             } rows: { rows }
-            .modifier(TorrentListStyle(striped: alternatingRows) { model.torrentClicked() })
+            .modifier(TorrentListStyle(striped: alternatingRows, isPacked: packing) { model.torrentClicked() })
         }
     }
 
@@ -345,13 +353,14 @@ struct TorrentTableView: View {
 /// The same for both looks.
 private struct TorrentListStyle: ViewModifier {
     let striped: Bool
+    let isPacked: Binding<Bool>
     let clicked: () -> Void
 
     func body(content: Content) -> some View {
         content
             .tableStyle(.bordered(alternatesRowBackgrounds: striped))
             .font(.callout)
-            .compactTable(growing: "Name", rowHeight: 22, rowClicked: clicked)
+            .compactTable(growing: "Name", rowHeight: 22, isPacked: isPacked, rowClicked: clicked)
     }
 }
 
@@ -496,7 +505,7 @@ private struct OneSpeedCell: View {
 }
 
 #Preview {
-    TorrentTableView()
+    TorrentTableView(look: .minimal)
         .environment(AppModel())
         .frame(width: 820, height: 320)
 }

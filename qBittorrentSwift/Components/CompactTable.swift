@@ -8,9 +8,11 @@ extension View {
     /// margins of `inset` would make the columns jump.
     /// - Parameter growing: the title of the column that gets the room the others leave.
     /// - Parameter rowClicked: a plain click on any row, also on one that is selected already.
-    func compactTable(growing: String, rowHeight: CGFloat = 20, rowClicked: (() -> Void)? = nil) -> some View {
+    /// - Parameter isPacked: set to true once the table is packed. AppKit squeezes or stretches the columns of
+    ///   a new table before that, so only then the widths can be put back, and saved.
+    func compactTable(growing: String, rowHeight: CGFloat = 20, isPacked: Binding<Bool>? = nil, rowClicked: (() -> Void)? = nil) -> some View {
         environment(\.defaultMinListRowHeight, rowHeight)
-            .background(CompactTable(rowHeight: rowHeight, growing: growing, rowClicked: rowClicked))
+            .background(CompactTable(rowHeight: rowHeight, growing: growing, isPacked: isPacked, rowClicked: rowClicked))
     }
 }
 
@@ -18,6 +20,7 @@ extension View {
 private struct CompactTable: NSViewRepresentable {
     let rowHeight: CGFloat
     let growing: String
+    let isPacked: Binding<Bool>?
     let rowClicked: (() -> Void)?
 
     func makeNSView(context: Context) -> Finder { Finder() }
@@ -26,13 +29,21 @@ private struct CompactTable: NSViewRepresentable {
         view.rowHeight = rowHeight
         view.growing = growing
         view.rowClicked = rowClicked
+        view.isPacked = isPacked
         view.needsLayout = true
+        // The widths were put back in this same update.
+        if isPacked?.wrappedValue == true, !view.hasWidthsBack {
+            view.hasWidthsBack = true
+            DispatchQueue.main.async { view.fitAgain() }
+        }
     }
 
     final class Finder: NSView {
         var rowHeight: CGFloat = 20
         var growing = ""
         var rowClicked: (() -> Void)?
+        var isPacked: Binding<Bool>?
+        var hasWidthsBack = false
         private var clicks: Any?
         private weak var table: NSTableView?
         /// The room and the number of columns at the last fit.
@@ -108,6 +119,11 @@ private struct CompactTable: NSViewRepresentable {
             DispatchQueue.main.async { [weak table] in (table?.headerView as? QuietHeader)?.checkPlace() }
         }
 
+        func fitAgain() {
+            fitted?.width = 0
+            pack()
+        }
+
         private func adopt(_ found: NSTableView?) {
             NotificationCenter.default.removeObserver(self)
             table = found
@@ -147,7 +163,12 @@ private struct CompactTable: NSViewRepresentable {
             let width = max(column.minWidth, column.width + room - end)
             if column.width != width { column.width = width }
             // Columns that don't fit in a narrow window: AppKit opens the list at their right end, without the names.
-            if isFirst { DispatchQueue.main.async { Self.showStart(of: scroll) } }
+            if isFirst {
+                DispatchQueue.main.async { [weak self] in
+                    Self.showStart(of: scroll)
+                    if self?.isPacked?.wrappedValue == false { self?.isPacked?.wrappedValue = true }
+                }
+            }
         }
 
         private static func showStart(of scroll: NSScrollView) {
