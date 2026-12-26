@@ -176,8 +176,8 @@ struct RSSView: View {
                 Text(row.article.title).fontWeight(row.article.isRead ? .regular : .semibold).lineLimit(1).help(row.article.title)
             }
             .width(min: 200, ideal: 420)
-            TableColumn("Feed") { Text($0.feedName).foregroundStyle(.secondary).lineLimit(1) }.width(min: 80, ideal: 130)
-            TableColumn("Date") { Text(Format.date($0.article.date)).foregroundStyle(.secondary) }.width(min: 110, ideal: 150)
+            TableColumn("Feed") { Text($0.feedName).foregroundStyle(.quiet).lineLimit(1) }.width(min: 80, ideal: 130)
+            TableColumn("Date") { Text(Format.date($0.article.date)).foregroundStyle(.quiet) }.width(min: 110, ideal: 150)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
         .contextMenu(forSelectionType: RSSArticle.ID.self) { ids in

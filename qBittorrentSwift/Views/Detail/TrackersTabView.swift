@@ -7,7 +7,7 @@ struct TrackersTabView: View {
 
     var body: some View {
         Table(torrent.trackers, selection: $selection) {
-            TableColumn("Tier") { Text($0.tier).foregroundStyle(.secondary) }
+            TableColumn("Tier") { Text($0.tier).foregroundStyle(.quiet) }
                 .width(min: 36, ideal: 44)
             TableColumn("URL") { Text($0.url).lineLimit(1) }
                 .width(min: 220, ideal: 340)
@@ -21,7 +21,7 @@ struct TrackersTabView: View {
                 .width(min: 56, ideal: 70)
             TableColumn("Downloaded") { NumberCell(value: $0.downloaded) }
                 .width(min: 80, ideal: 90)
-            TableColumn("Message") { Text($0.message).foregroundStyle(.secondary).lineLimit(1).help($0.message) }
+            TableColumn("Message") { Text($0.message).foregroundStyle(.quiet).lineLimit(1).help($0.message) }
                 .width(min: 120, ideal: 200)
         }
         .tableStyle(.bordered(alternatesRowBackgrounds: true))

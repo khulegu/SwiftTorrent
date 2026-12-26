@@ -112,7 +112,7 @@ struct TorrentTableView: View {
                     .customizationID("ratio")
 
                 TableColumn("#", value: \Torrent.queueSort) { (t: Torrent) in
-                    Text(t.queueLabel).foregroundStyle(.secondary).monospacedDigit()
+                    Text(t.queueLabel).foregroundStyle(.quiet).monospacedDigit()
                 }
                 .width(min: 22, ideal: 22)
                 .defaultVisibility(.hidden)
@@ -122,22 +122,22 @@ struct TorrentTableView: View {
             // Hidden by default — toggle from the column header menu. Plain columns (no
             // sort comparator) to keep the table builder cheap enough to type-check.
             Group {
-                TableColumn("Category", value: \Torrent.category) { (t: Torrent) in Text(t.category).foregroundStyle(.secondary) }
+                TableColumn("Category", value: \Torrent.category) { (t: Torrent) in Text(t.category).foregroundStyle(.quiet) }
                     .width(min: 70, ideal: 100)
                     .defaultVisibility(.hidden)
                     .customizationID("category")
 
-                TableColumn("Tags", value: \Torrent.tagsLabel) { (t: Torrent) in Text(t.tagsLabel).foregroundStyle(.secondary) }
+                TableColumn("Tags", value: \Torrent.tagsLabel) { (t: Torrent) in Text(t.tagsLabel).foregroundStyle(.quiet) }
                     .width(min: 70, ideal: 120)
                     .defaultVisibility(.hidden)
                     .customizationID("tags")
 
-                TableColumn("Added On", value: \Torrent.addedOn) { (t: Torrent) in Text(Format.date(t.addedOn)).foregroundStyle(.secondary) }
+                TableColumn("Added On", value: \Torrent.addedOn) { (t: Torrent) in Text(Format.date(t.addedOn)).foregroundStyle(.quiet) }
                     .width(min: 110, ideal: 150)
                     .defaultVisibility(.hidden)
                     .customizationID("addedOn")
 
-                TableColumn("Completed On", value: \Torrent.completedSort) { (t: Torrent) in Text(Format.date(t.completedOn)).foregroundStyle(.secondary) }
+                TableColumn("Completed On", value: \Torrent.completedSort) { (t: Torrent) in Text(Format.date(t.completedOn)).foregroundStyle(.quiet) }
                     .width(min: 110, ideal: 150)
                     .defaultVisibility(.hidden)
                     .customizationID("completedOn")
@@ -164,7 +164,7 @@ struct TorrentTableView: View {
                     .defaultVisibility(.hidden)
                     .customizationID("availability")
 
-                TableColumn("Save Path", value: \Torrent.savePath) { (t: Torrent) in Text(t.savePath).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+                TableColumn("Save Path", value: \Torrent.savePath) { (t: Torrent) in Text(t.savePath).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle) }
                     .width(min: 120, ideal: 200)
                     .defaultVisibility(.hidden)
                     .customizationID("savePath")
@@ -329,7 +329,7 @@ private struct NumberCell: View {
 
     var body: some View {
         Text(text).monospacedDigit().lineLimit(1)
-            .foregroundStyle(isOff ? .secondary : .primary)
+            .foregroundStyle(isOff ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
@@ -340,7 +340,7 @@ private struct SwarmCell: View {
     let total: Int
 
     var body: some View {
-        (Text("\(connected)").foregroundStyle(connected > 0 ? .primary : .secondary) + Text(" (\(total))").foregroundStyle(.secondary))
+        (Text("\(connected)").foregroundStyle(connected > 0 ? AnyShapeStyle(.primary) : AnyShapeStyle(.quiet)) + Text(" (\(total))").foregroundStyle(.quiet))
             .monospacedDigit().lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .trailing)
     }
@@ -350,7 +350,7 @@ private struct SecondaryText: View {
     let text: String
     init(_ text: String) { self.text = text }
 
-    var body: some View { Text(text).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(text) }
+    var body: some View { Text(text).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle).help(text) }
 }
 
 private struct NameCell: View {
@@ -361,7 +361,7 @@ private struct NameCell: View {
         HStack(spacing: 6) {
             StatusIcon(state: state)
             Text(name)
-                .foregroundStyle(state.isPaused || state == .completed ? .secondary : .primary)
+                .foregroundStyle(state.isPaused || state == .completed ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -380,7 +380,7 @@ private struct StatusCell: View {
             Text(label)
             Text(label.replacing("Downloading metadata", with: "Metadata"))
         }
-        .foregroundStyle(isTinted || state == .error ? AnyShapeStyle(RowTint(color: state.tint)) : isQuiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+        .foregroundStyle(isTinted || state == .error ? AnyShapeStyle(RowTint(color: state.tint)) : isQuiet ? AnyShapeStyle(.quiet) : AnyShapeStyle(.primary))
         .lineLimit(1)
     }
 

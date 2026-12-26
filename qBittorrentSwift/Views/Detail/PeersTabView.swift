@@ -25,9 +25,9 @@ struct PeersTabView: View {
                     }
                 }
                 .width(min: 164, ideal: 170)
-                TableColumn("Connection") { Text($0.connection).foregroundStyle(.secondary) }
+                TableColumn("Connection") { Text($0.connection).foregroundStyle(.quiet) }
                     .width(min: 76, ideal: 76)
-                TableColumn("Flags") { Text($0.flags).foregroundStyle(.secondary) }
+                TableColumn("Flags") { Text($0.flags).foregroundStyle(.quiet) }
                     .width(min: 64, ideal: 74)
                 TableColumn("Client") { Text($0.client).lineLimit(1) }
                     .width(min: 110, ideal: 140)

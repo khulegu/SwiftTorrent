@@ -48,6 +48,11 @@ final class QuietHeader: NSTableHeaderView {
         edge = bounds.contains(point) ? columns.first { abs(headerRect(ofColumn: $0).maxX - point.x) <= 5 } : nil
     }
 
+    private var isUnderToolbar: Bool {
+        guard let window, window.toolbar != nil else { return false }
+        return abs(convert(bounds, to: nil).maxY - window.contentLayoutRect.maxY) < 2
+    }
+
     private var columns: [Int] {
         guard let tableView else { return [] }
         return tableView.tableColumns.indices.filter { !tableView.tableColumns[$0].isHidden }
@@ -55,6 +60,11 @@ final class QuietHeader: NSTableHeaderView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let tableView else { return }
+        // Under the toolbar its blur is behind the titles. Elsewhere the rows would show through them.
+        if !isUnderToolbar {
+            NSColor.controlBackgroundColor.setFill()
+            dirtyRect.fill()
+        }
         let sorted = tableView.sortDescriptors.first
         for index in columns {
             var rect = headerRect(ofColumn: index)

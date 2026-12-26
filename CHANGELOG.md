@@ -13,6 +13,9 @@ What changed for the people who use the app, newest first.
 - In the poster view, the menu of a torrent stays still while you use it. Before, its submenus closed when a speed changed.
 - Dragging a column to another place keeps hold of the same column. Before, it could switch to another one when a speed
   changed.
+- The titles above the trackers, peers and files are solid, so the rows no longer show through them when you scroll. These
+  tables also have their right look from the first moment.
+- The + in the sidebar no longer lands on the arrow when the pointer is at the edge of a title.
 - In a narrow window the list opens at the names. Before, it could open at its right end, with the names cut off.
 - The empty RSS and Search pages have their buttons at the top, not in the middle.
 - The About window is small and calm now. A click on the version copies it, for a bug report. The licenses have their own
@@ -79,7 +82,8 @@ What changed for the people who use the app, newest first.
 - A calmer list: numbers stand on the right, zeros are left out, stopped and finished torrents are grey,
   and there are no lines between the rows. Settings > Interface can turn the stripes off. The columns start
   in a new order.
-- Selected torrents have a soft blue fill, and keep their colours.
+- Selected rows are blue from edge to edge with white in them, as in Music. They are grey while you use another part of
+  the window.
 - Groups, as in Finder: View > Use Groups, and Group By status, category, tracker or date added.
   Click the title of a group to close it.
 - New status icons in two tones, also in the sidebar. The ones for metadata, checking and moving are animated.

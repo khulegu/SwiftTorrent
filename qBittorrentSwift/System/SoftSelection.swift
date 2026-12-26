@@ -1,11 +1,11 @@
 import AppKit
 
-/// Chosen rows have a soft fill, as in Music, and what is in them keeps its own colours.
-/// AppKit fills a row with strong blue and turns its text white, and has no setting for it.
+/// The chosen rows of a sidebar have a soft grey fill, as in Music, also while the sidebar has the
+/// keyboard focus. AppKit makes them blue then, and has no setting for it. With one choice in every
+/// section that would be a lot of blue.
 ///
-/// - In a sidebar the fill is grey, also while the sidebar has the keyboard focus. With one choice
-///   in every section, blue would be a lot of blue.
-/// - In a table it is a light blue, and grey while the keyboard focus is somewhere else.
+/// Tables keep the system's selection: a blue row from edge to edge with white in it, and grey
+/// while the keyboard focus is somewhere else.
 @MainActor
 enum SoftSelection {
     private static var isOn = false
@@ -15,36 +15,39 @@ enum SoftSelection {
         guard !isOn else { return }
         isOn = true
         keepRowsCalm()
-        drawRowsSoft()
     }
 
-    /// `isEmphasized` is what makes a row blue and its text white, so it stays off.
+    /// `isEmphasized` is what makes a row blue and its text white, so it stays off in a sidebar.
     private static func keepRowsCalm() {
         let selector = #selector(setter: NSTableRowView.isEmphasized)
         guard let method = class_getInstanceMethod(NSTableRowView.self, selector) else { return }
         typealias Setter = @convention(c) (NSTableRowView, Selector, Bool) -> Void
         let set = unsafeBitCast(method_getImplementation(method), to: Setter.self)
-        let setNever: @convention(block) (NSTableRowView, Bool) -> Void = { row, _ in
-            set(row, selector, false)
-            // Called when the keyboard focus comes or goes, which changes the fill below.
-            MainActor.assumeIsolated {
+        let setInTables: @convention(block) (NSTableRowView, Bool) -> Void = { row, isEmphasized in
+            let isInSidebar = MainActor.assumeIsolated {
                 removeLines(from: type(of: row))
-                row.needsDisplay = true
+                return (row.superview as? NSTableView)?.effectiveStyle == .sourceList
             }
+            set(row, selector, isEmphasized && !isInSidebar)
         }
-        method_setImplementation(method, imp_implementationWithBlock(setNever))
+        method_setImplementation(method, imp_implementationWithBlock(setInTables))
+        keepNewRowsCalm()
     }
 
-    private static func drawRowsSoft() {
-        let selector = #selector(NSTableRowView.drawSelection(in:))
+    /// AppKit sets `isEmphasized` of a new row before the row is in its table.
+    private static func keepNewRowsCalm() {
+        let selector = #selector(NSView.viewDidMoveToSuperview)
         guard let method = class_getInstanceMethod(NSTableRowView.self, selector) else { return }
-        typealias Draw = @convention(c) (NSTableRowView, Selector, NSRect) -> Void
-        let draw = unsafeBitCast(method_getImplementation(method), to: Draw.self)
-        let drawSoft: @convention(block) (NSTableRowView, NSRect) -> Void = { row, rect in
-            let isDrawn = MainActor.assumeIsolated { drawSelection(of: row) }
-            if !isDrawn { draw(row, selector, rect) }
+        typealias Moved = @convention(c) (NSTableRowView, Selector) -> Void
+        let moved = unsafeBitCast(method_getImplementation(method), to: Moved.self)
+        let movedCalmly: @convention(block) (NSTableRowView) -> Void = { row in
+            moved(row, selector)
+            MainActor.assumeIsolated {
+                if row.isEmphasized, (row.superview as? NSTableView)?.effectiveStyle == .sourceList { row.isEmphasized = false }
+            }
         }
-        method_setImplementation(method, imp_implementationWithBlock(drawSoft))
+        // Not `method_setImplementation`: the method can be NSView's own, for every view there is.
+        class_replaceMethod(NSTableRowView.self, selector, imp_implementationWithBlock(movedCalmly), method_getTypeEncoding(method))
     }
 
     /// SwiftUI draws a line under every row of a table without stripes, and its setting for lists does
@@ -60,22 +63,5 @@ enum SoftSelection {
             if !isRow { draw(row, selector, rect) }
         }
         class_replaceMethod(rowClass, selector, imp_implementationWithBlock(drawTitlesOnly), method_getTypeEncoding(method))
-    }
-
-    private static func drawSelection(of row: NSTableRowView) -> Bool {
-        guard let table = row.superview as? NSTableView, table.effectiveStyle != .sourceList,
-              row.isSelected, row.selectionHighlightStyle != .none else { return false }
-        let hasFocus = row.window?.isKeyWindow == true && (row.window?.firstResponder as? NSView)?.isDescendant(of: table) == true
-        (hasFocus ? NSColor.controlAccentColor.withAlphaComponent(0.24) : .unemphasizedSelectedContentBackgroundColor).setFill()
-        var shape = row.bounds.insetBy(dx: table.effectiveStyle == .inset ? 10 : 5, dy: 0)
-        // Rows next to each other become one shape: what sticks out here is cut off by the row.
-        let radius: CGFloat = 6
-        if row.isPreviousRowSelected { shape.origin.y -= radius; shape.size.height += radius }
-        if row.isNextRowSelected { shape.size.height += radius }
-        NSGraphicsContext.saveGraphicsState()
-        row.bounds.clip()
-        NSBezierPath(roundedRect: shape, xRadius: radius, yRadius: radius).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        return true
     }
 }

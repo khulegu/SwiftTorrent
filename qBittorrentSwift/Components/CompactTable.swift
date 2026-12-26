@@ -38,14 +38,26 @@ private struct CompactTable: NSViewRepresentable {
         /// The room and the number of columns at the last fit.
         private var fitted: (width: CGFloat, columns: Int)?
         private var insets: NSKeyValueObservation?
+        private var tries = 0
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             watchClicks()
-            // The table is put in the window after this view.
-            DispatchQueue.main.async { [weak self] in self?.pack() }
+            tries = 0
+            lookAgain(after: 0)
+        }
+
+        /// The table is put in the window after this view, sometimes a moment later. Nothing tells when.
+        private func lookAgain(after delay: TimeInterval) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, window != nil else { return }
+                pack()
+                guard table == nil, tries < 40 else { return }
+                tries += 1
+                lookAgain(after: 0.05)
+            }
         }
 
         override func layout() {

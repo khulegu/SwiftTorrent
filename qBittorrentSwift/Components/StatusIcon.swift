@@ -16,13 +16,14 @@ struct StatusIcon: View {
     @AppStorage(StatusIconStyle.key) private var style = StatusIconStyle.signs
     @AppStorage(StatusIconStyle.animatesKey) private var animates = true
     @Environment(\.accessibilityReduceMotion) private var reducesMotion
+    @Environment(\.backgroundProminence) private var prominence
 
     var body: some View {
         Group {
             if style == .circles {
                 Image(systemName: state.symbol).foregroundStyle(RowTint(color: state.tint))
             } else if state.sign.moves, animates, !reducesMotion {
-                MovingSign(sign: state.sign, color: state.tint)
+                MovingSign(sign: state.sign, color: prominence == .increased ? .white : state.tint)
             } else {
                 Image(nsImage: state.sign.image).foregroundStyle(RowTint(color: state.tint))
             }
