@@ -25,6 +25,8 @@ final class LibTorrentEngine: TorrentEngine {
     private var firstLastApplied: Set<String> = []
     /// "Recheck when complete" checks each download once.
     var recheckedAfterCompletion: Set<String> = []
+    /// Moves out of the folder for incomplete torrents, asked for since launch.
+    var finishMoves: [String: FinishMove] = [:]
     /// Finished in this run. libtorrent also says so at launch and after every recheck.
     var finished: Set<String> = []
     private var timer: Timer?
@@ -241,12 +243,7 @@ final class LibTorrentEngine: TorrentEngine {
             apply(info, to: &torrent)
             byHash[hash] = torrent
             if torrent.state == .downloading { finished.remove(hash) }
-            if torrent.progress >= 1, torrent.state.isSeeding || torrent.state == .pausedUpload,
-               let path = organization.finishPaths.removeValue(forKey: hash) {
-                bridge.setLocation(hash, path: path)
-                byHash[hash]?.finishPath = nil
-                saveOrganization()
-            }
+            moveIfComplete(torrent)
             if pendingTopOfQueue.remove(hash) != nil { bridge.queueTop(hash) }
             if info.hasMetadata, organization.firstLastPiece.contains(hash),
                firstLastApplied.insert(hash).inserted {
@@ -317,6 +314,7 @@ final class LibTorrentEngine: TorrentEngine {
         torrent.availability = info.availability
         torrent.savePath = info.savePath
         torrent.finishPath = organization.finishPaths[info.infoHash]
+        torrent.couldNotMove = (finishMoves[info.infoHash]?.failures ?? 0) > 0
         torrent.hash = info.infoHash
         torrent.contentName = info.contentName
         torrent.fileCount = Int(info.fileCount)
@@ -498,6 +496,7 @@ final class LibTorrentEngine: TorrentEngine {
         removedAtPoll[hash] = pollSequence
         organization.forget(hash)
         firstLastApplied.remove(hash)
+        finishMoves[hash] = nil
         pendingTopOfQueue.remove(hash)
         saveOrganization()
     }
@@ -652,6 +651,7 @@ final class LibTorrentEngine: TorrentEngine {
             guard hitRatio || hitTime || hitIdle else { continue }
             switch torrent.limitAction ?? TorrentSettings.shareLimitAction {
             case .stop: bridge.pause(hash)
+            case .remove where organization.finishPaths[hash] != nil: break   // its files would never get to their folder
             case .remove: remove(torrent.id, files: .keep)
             case .removeWithFiles: remove(torrent.id, files: .erase)
             case .superSeed: if !torrent.superSeeding { bridge.setSuperSeeding(hash, enabled: true) }
@@ -776,7 +776,7 @@ final class LibTorrentEngine: TorrentEngine {
 
     /// Re-derive the published array from `byHash` so an optimistic edit (rename, category,
     /// tags, limits…) is visible at once, instead of waiting for the next poll's `tick()`.
-    private func publish() {
+    func publish() {
         torrents = order.compactMap { byHash[$0] }
     }
 
@@ -874,7 +874,7 @@ final class LibTorrentEngine: TorrentEngine {
         if var torrent = byHash[hash] { body(&torrent); byHash[hash] = torrent }
     }
 
-    private func saveOrganization() {
+    func saveOrganization() {
         guard let data = try? JSONEncoder().encode(organization) else { return }
         try? data.write(to: organizationURL, options: .atomic)
     }

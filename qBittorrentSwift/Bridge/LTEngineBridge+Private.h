@@ -58,6 +58,19 @@ struct LTLeavingFiles {
     bool closed = false;
 };
 
+/// The file names of a torrent, copied. libtorrent renames files on its own thread, in the very list
+/// that `torrent_info` gives out, so nobody else can read the names there: they may just be freed.
+struct LTFileNames {
+    lt::torrent_handle handle;            // the same torrent can be removed and added again
+    std::vector<std::string> paths;       // with every rename that was asked for, done or not
+    std::map<int, int> renames;           // file → how many of its renames aren't answered yet
+    std::string contentName;              // the torrent's own item in the save path, when there is just one
+    bool isContentNameKnown = false;
+    int fileCount = 0;                    // without the padding
+    int answers = 0;                      // to renames, so far
+    int doubts = 0;                       // a rename failed, or its answer got lost: read them again
+};
+
 @interface LTEngineBridge () {
     std::unique_ptr<lt::session> _session;
     std::unordered_map<std::string, lt::torrent_handle> _handles;
@@ -78,7 +91,7 @@ struct LTLeavingFiles {
     std::map<std::string, lt::add_torrent_params> _metadataFetches;   // info-hash → the magnet
     std::map<std::string, std::string> _fetchedMetadata;              // info-hash → .torrent file
     std::set<std::string> _restored;                                  // loaded at launch, so not "added" now
-    std::set<std::string> _renaming;   // "hash/file" on their way to their real name; only touched while handling alerts
+    std::unordered_map<std::string, LTFileNames> _fileNames;          // guarded by _stateLock
     std::set<std::string> _stopOnMetadata;                            // stop these once their file list is known
 
     std::atomic<bool> _appendIncompleteSuffix;
@@ -87,6 +100,9 @@ struct LTLeavingFiles {
     std::string _sessionStatePath;
 }
 - (lt::torrent_handle)handleFor:(NSString *)infoHash;
+/// A copy of the torrent's file list, made on libtorrent's own thread between two renames.
+/// nullptr without a file list.
+- (std::shared_ptr<lt::torrent_info const>)copyOfInfo:(lt::torrent_handle const &)h;
 - (NSArray<LTFileInfo *> *)filesOf:(lt::torrent_handle const &)h info:(lt::torrent_info const &)ti;
 - (void)requestSave:(lt::torrent_handle const &)h flags:(lt::resume_data_flags_t)flags;
 - (void)note:(LTEventKind)kind level:(LTLogLevel)level hash:(nullable NSString *)hash message:(NSString *)message;

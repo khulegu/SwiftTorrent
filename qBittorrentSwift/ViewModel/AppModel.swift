@@ -257,6 +257,8 @@ final class AppModel {
     /// Torrents whose actions wait until the engine shows them in their final state.
     @ObservationIgnored private var justAdded: Set<String> = []
     @ObservationIgnored private var justFinished: [String: Int] = [:]
+    /// Folders that finished downloads couldn't be moved to, and that was said.
+    @ObservationIgnored private var unreachableFolders: Set<String> = []
     @ObservationIgnored private let system = SystemIntegration()
     @ObservationIgnored private var updates = 0
     @ObservationIgnored private var recordedAt = ContinuousClock.now - .seconds(1)
@@ -347,6 +349,7 @@ final class AppModel {
         if !QuietHeader.isHeld { showTorrents() }
         PosterStore.shared.update(torrents)
         stats = engine.stats
+        if !unreachableFolders.isEmpty { unreachableFolders.formIntersection(engine.torrents.filter(\.couldNotMove).map(\.finalPath)) }
         // A change by hand comes in between, and isn't one of the seconds that are counted.
         let isNewSecond = recordedAt.duration(to: .now) > .milliseconds(800)
         if let remote {
@@ -1166,6 +1169,7 @@ final class AppModel {
 
     private func handle(_ events: [EngineEvent]) {
         if isRemote { handleRemote(events); return }
+        var notMoved: Set<String> = []
         for event in events {
             let name = "\u{201C}\(event.message)\u{201D}"
             let text: String
@@ -1178,7 +1182,11 @@ final class AppModel {
                 if let torrent = torrents.first(where: { $0.hash == event.hash }) { Automation.metadataKnown(torrent, data: engine.torrentData(torrent.id)) }
             case .checked: text = "Checked: \(name)"
             case .finished: text = "Finished: \(name)"; event.hash.map { justFinished[$0] = 0 }
-            case .moved: text = "Moved: \(event.message)"
+            case .moved:
+                text = "Moved: \(event.message)"
+            case .moveFailed:
+                text = event.message
+                event.hash.map { _ = notMoved.insert($0) }
             case .externalAddress: text = "External address: \(event.message)"; DynamicDNS.addressChanged(event.message)
             case .log: text = event.message
             case .error:
@@ -1191,6 +1199,24 @@ final class AppModel {
             }
             logStore.add(text, event.level, date: event.date)
         }
+        if !notMoved.isEmpty { couldNotMove(engine.torrents.filter { notMoved.contains($0.hash) }) }
+    }
+
+    /// A missing disk is told once, not for every download that belongs there or for every try.
+    private func couldNotMove(_ all: [Torrent]) {
+        let title = "The files couldn\u{2019}t be moved"
+        // With a finish path but not marked: another folder was chosen, and it goes there now.
+        let new = all.filter { $0.finishPath == nil || $0.couldNotMove && !unreachableFolders.contains($0.finalPath) }
+        guard let torrent = new.first else { return }
+        // It is tried again, so it can wait until the first dialog is closed. A move by hand isn't.
+        guard !messages.contains(where: { $0.title == title }) || new.contains(where: { $0.finishPath == nil }) else { return }
+        unreachableFolders.formUnion(new.filter(\.couldNotMove).map(\.finalPath))
+        let folder = torrent.finalPath, parts = (folder as NSString).pathComponents
+        let isDiskAway = parts.count > 2 && parts[1] == "Volumes" && !FileManager.default.fileExists(atPath: "/Volumes/" + parts[2])
+        let reason = isDiskAway && torrent.finishPath != nil ? "The disk \u{201C}\(parts[2])\u{201D} isn\u{2019}t connected. " : ""
+        message = AppMessage(title: title, item: new.count == 1 ? torrent.name : "\(new.count) torrents",
+                             text: reason + "The files are still in \((torrent.savePath as NSString).abbreviatingWithTildeInPath). "
+                                 + (torrent.finishPath != nil ? "SwiftTorrent tries again every few minutes." : "The log says why."))
     }
 
     private func diskIsFull(_ torrent: Torrent?) {
@@ -1210,7 +1236,8 @@ final class AppModel {
                 if torrent.hasMetadata { Automation.metadataKnown(torrent, data: engine.torrentData(torrent.id)) }
             }
             guard isNewSecond, let quiet = justFinished[torrent.hash] else { continue }
-            guard torrent.finishPath == nil, torrent.state != .moving, torrent.state != .checking else { justFinished[torrent.hash] = 0; continue }
+            // A disk that is away can't hold up the rest for good.
+            guard torrent.finishPath == nil || torrent.couldNotMove, torrent.state != .moving, torrent.state != .checking else { justFinished[torrent.hash] = 0; continue }
             justFinished[torrent.hash] = quiet + 1
             guard quiet >= 2 else { continue }
             justFinished[torrent.hash] = nil

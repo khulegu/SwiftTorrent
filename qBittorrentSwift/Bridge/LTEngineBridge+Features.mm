@@ -193,7 +193,8 @@ long readBinaryList(std::istream &in, lt::ip_filter &filter) {
 - (NSData *)torrentData:(NSString *)infoHash {
     try {
         lt::torrent_handle h = [self handleFor:infoHash];
-        std::shared_ptr<const lt::torrent_info> ti = h.is_valid() ? h.torrent_file() : nullptr;
+        // A copy, because the names in the live one can change while they are read.
+        std::shared_ptr<const lt::torrent_info> ti = h.is_valid() ? [self copyOfInfo:h] : nullptr;
         if (!ti) return nil;
         lt::create_torrent ct(*ti);
         // The trackers as they are now, including the ones added or removed here.

@@ -95,7 +95,7 @@ enum RemovedFiles { case keep, trash, erase }
 
 /// Something that happened in the session. All of them are written in the log.
 struct EngineEvent {
-    enum Kind { case log, added, addFailed, metadata, checked, finished, moved, error, filesLeft, peerBlocked, externalAddress }
+    enum Kind { case log, added, addFailed, metadata, checked, finished, moved, moveFailed, error, filesLeft, peerBlocked, externalAddress }
     var kind: Kind
     var level: LogEntry.Level
     var hash: String?

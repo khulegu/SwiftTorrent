@@ -4,6 +4,12 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Renaming the files of a torrent can no longer close the app.
+- A finished download always gets to its folder. When it can't be moved, because the disk isn't connected or is full, the
+  app tells you, keeps the files where they are, and tries again by itself, also after a restart. Before, it stayed in
+  the folder for incomplete torrents for good.
+- "First and last pieces first" also works for a magnet link right away, and a magnet's name is only used to look for a
+  poster once the app knows that the torrent isn't private.
 - Switching to another server while one is still connecting no longer closes the app. A torrent file that is still on its
   way when you switch reaches its server, or the app tells you that it wasn't added.
 - Torrents you open before the server has answered wait for it, and a line above the list says so. Before, they failed or

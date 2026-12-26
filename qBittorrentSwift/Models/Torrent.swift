@@ -84,6 +84,8 @@ struct Torrent: Identifiable {
     var usesLSD = true
     /// Where it goes once complete, when that isn't where it is now.
     var finishPath: String?
+    /// The way there failed. It is tried again now and then.
+    var couldNotMove = false
     var sizeWanted: Int64 = 0
     var sessionDownloaded: Int64 = 0
     var sessionUploaded: Int64 = 0

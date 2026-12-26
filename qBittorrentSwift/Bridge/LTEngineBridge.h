@@ -48,7 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// What a session event is about, so the app can act on it. All of them end up in the log.
 typedef NS_ENUM(NSInteger, LTEventKind) {
-    LTEventLog, LTEventAdded, LTEventAddFailed, LTEventMetadata, LTEventChecked, LTEventFinished, LTEventMoved, LTEventError, LTEventFilesLeft, LTEventPeerBlocked, LTEventExternalAddress
+    LTEventLog, LTEventAdded, LTEventAddFailed, LTEventMetadata, LTEventChecked, LTEventFinished, LTEventMoved, LTEventError, LTEventFilesLeft, LTEventPeerBlocked, LTEventExternalAddress, LTEventMoveFailed
 };
 typedef NS_ENUM(NSInteger, LTLogLevel) { LTLogNormal, LTLogInfo, LTLogWarning, LTLogCritical };
 
