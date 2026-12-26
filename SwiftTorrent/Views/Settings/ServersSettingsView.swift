@@ -109,7 +109,7 @@ private struct ServerRow: View {
 
     private func show() {
         if !isShown { servers.show(server) }
-        openWindow(id: qBittorrentSwiftApp.mainWindow)
+        openWindow(id: SwiftTorrentApp.mainWindow)
     }
 }
 

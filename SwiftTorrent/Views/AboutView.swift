@@ -20,7 +20,7 @@ struct AboutView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 14)
             HStack {
-                Button("Licenses…") { openWindow(id: qBittorrentSwiftApp.licensesWindow) }
+                Button("Licenses…") { openWindow(id: SwiftTorrentApp.licensesWindow) }
                 if Updates.shared.isAvailable {
                     Button("Check for Updates…") { Updates.shared.check() }.disabled(!Updates.shared.canCheck)
                 }

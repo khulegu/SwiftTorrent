@@ -40,22 +40,22 @@ struct SetupView: View {
         .onOpenURL { setup.open($0) }
         // Something else needed the main window: the menu, or the item in the menu bar.
         .onChange(of: setup.isNeeded) { _, isNeeded in
-            if !isNeeded, !setup.isShownAgain { dismissWindow(id: qBittorrentSwiftApp.setupWindow) }
+            if !isNeeded, !setup.isShownAgain { dismissWindow(id: SwiftTorrentApp.setupWindow) }
         }
         .onDisappear {
             model.reloadSettings()
             // The lock screen also takes the place of the pages.
             if setup.isNeeded, !setup.isQuitting, !model.isLocked {
                 setup.finish()
-                openWindow(id: qBittorrentSwiftApp.mainWindow)
+                openWindow(id: SwiftTorrentApp.mainWindow)
             }
         }
     }
 
     private func close() {
         setup.finish()
-        openWindow(id: qBittorrentSwiftApp.mainWindow)
-        dismissWindow(id: qBittorrentSwiftApp.setupWindow)
+        openWindow(id: SwiftTorrentApp.mainWindow)
+        dismissWindow(id: SwiftTorrentApp.setupWindow)
     }
 
     private var slide: AnyTransition {

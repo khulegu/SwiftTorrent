@@ -28,9 +28,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
-PROJECT="qBittorrentSwift.xcodeproj"
-SCHEME="qBittorrentSwift"
-ENTITLEMENTS="qBittorrentSwift.entitlements"
+PROJECT="SwiftTorrent.xcodeproj"
+SCHEME="SwiftTorrent"
+ENTITLEMENTS="SwiftTorrent.entitlements"
 NOTARY_PROFILE="${NOTARY_PROFILE:-QBT_NOTARY}"
 TEAM_ID="Y5B2XRS72W"   # Khulegu Batnasan; never sign with another team's certificate
 BUILD_DIR="$ROOT/build"
