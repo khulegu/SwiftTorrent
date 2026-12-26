@@ -94,7 +94,6 @@ private struct TorrentListPane: View {
             }
         }
             .modifier(TorrentPreview())
-            .modifier(SelectionBar())
             .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
             .overlay { TorrentListPlaceholder() }
             .modifier(RemovalToast())

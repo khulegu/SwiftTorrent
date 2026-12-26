@@ -49,8 +49,6 @@ What changed for the people who use the app, newest first.
 - While the app is locked, the menu bar can no longer add, change or show torrents.
 - Speed and Share Limits changes every torrent you chose, also one that leaves the filter while the dialog is open.
 - In the poster view, a right click on the status bar no longer selects the poster under it.
-- Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
-  Category, Move To, Remove, and a cross to select none.
 - The list and the details go on under the status bar, blurred.
 - In the poster view, a poster you point at has two buttons: Start or Stop, and all other actions under the dots.
 - The search field only filters the list, with nothing under it. It shows its shortcut, ⌘F, and the line under the title

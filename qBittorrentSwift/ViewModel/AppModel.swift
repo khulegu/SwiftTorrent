@@ -53,7 +53,6 @@ struct SelectionSummary: Equatable {
     /// checkmarks show its state.
     var primary: Torrent.ID?
     var name = ""
-    var size: Int64 = 0
     var category = ""
     var tags: [String] = []
     var isSequential = false
@@ -527,7 +526,7 @@ final class AppModel {
         let visible = listedTorrents.filter { ids.contains($0.id) }
         guard let primary = visible.first else { return SelectionSummary() }
         return SelectionSummary(ids: Set(visible.map(\.id)), primary: primary.id, name: primary.name,
-                                size: visible.reduce(0) { $0 + $1.selectedSize }, category: primary.category, tags: primary.tags,
+                                category: primary.category, tags: primary.tags,
                                 isSequential: primary.sequential, isFirstLastPiece: primary.firstLastPiece,
                                 isSuperSeeding: primary.superSeeding, isAutoManaged: primary.isAutoManaged,
                                 usesDHT: primary.usesDHT, usesPeX: primary.usesPeX, usesLSD: primary.usesLSD,
