@@ -116,8 +116,8 @@ private struct SearchResults: View {
                 TableColumn("Size", value: \.size) { Text($0.size < 0 ? "–" : Format.size($0.size)).monospacedDigit() }.width(min: 60, ideal: 80)
                 TableColumn("Seeds", value: \.seeds) { Text($0.seeds < 0 ? "–" : $0.seeds.formatted()).monospacedDigit() }.width(min: 46, ideal: 60)
                 TableColumn("Leechers", value: \.leechers) { Text($0.leechers < 0 ? "–" : $0.leechers.formatted()).monospacedDigit() }.width(min: 50, ideal: 66)
-                TableColumn("Site", value: \.pluginName) { Text($0.pluginName).foregroundStyle(.secondary) }.width(min: 70, ideal: 110)
-                TableColumn("Published", value: \.dateSort) { Text(Format.date($0.date)).foregroundStyle(.secondary) }.width(min: 90, ideal: 140)
+                TableColumn("Site", value: \.pluginName) { Text($0.pluginName).foregroundStyle(.quiet) }.width(min: 70, ideal: 110)
+                TableColumn("Published", value: \.dateSort) { Text(Format.date($0.date)).foregroundStyle(.quiet) }.width(min: 90, ideal: 140)
             }
             .tableStyle(.inset(alternatesRowBackgrounds: true))
             .contextMenu(forSelectionType: SearchResult.ID.self) { ids in

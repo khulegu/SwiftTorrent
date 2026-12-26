@@ -13,7 +13,7 @@ struct LogView: View {
 
     var body: some View {
         Table(entries.reversed(), selection: $selection) {
-            TableColumn("Time") { Text($0.date.formatted(date: .numeric, time: .standard)).foregroundStyle(.secondary).monospacedDigit() }
+            TableColumn("Time") { Text($0.date.formatted(date: .numeric, time: .standard)).foregroundStyle(.quiet).monospacedDigit() }
                 .width(min: 130, ideal: 160, max: 200)
             TableColumn(showsPeers ? "Address" : "Message") { entry in
                 Label { Text(entry.message).lineLimit(2) } icon: { Image(systemName: entry.level.symbol).foregroundStyle(RowTint(color: entry.level.tint)) }

@@ -253,6 +253,8 @@ private struct HoverHeader<Action: View>: View {
     var isAlwaysShown = false
     @ViewBuilder let action: Action
     @State private var isUnderPointer = false
+    /// From the start of the title to the chevron.
+    @State private var room: CGFloat?
 
     var body: some View {
         HStack {
@@ -266,7 +268,11 @@ private struct HoverHeader<Action: View>: View {
                 // VoiceOver has no pointer.
                 .accessibilityHidden(false)
         }
-        .background(RowHover(isUnderPointer: $isUnderPointer))
+        // Not the title's own width: the list makes that shorter for the chevron, but only while the
+        // pointer is on the title, and at the edges of the row the button would be on the chevron.
+        .frame(width: room)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RowHover(isUnderPointer: $isUnderPointer, room: $room))
     }
 }
 
@@ -275,17 +281,25 @@ private struct HoverHeader<Action: View>: View {
 /// It also keeps the chevron visible when the pointer is somewhere else, where the list hides it.
 private struct RowHover: NSViewRepresentable {
     @Binding var isUnderPointer: Bool
+    @Binding var room: CGFloat?
 
     func makeNSView(context: Context) -> Watcher { Watcher() }
-    func updateNSView(_ view: Watcher, context: Context) { view.changed = { isUnderPointer = $0 } }
+    func updateNSView(_ view: Watcher, context: Context) {
+        view.changed = { isUnderPointer = $0 }
+        view.measured = { room = $0 }
+    }
+
     static func dismantleNSView(_ view: Watcher, coordinator: ()) { view.stop() }
 
     final class Watcher: NSView {
         var changed: (Bool) -> Void = { _ in }
+        var measured: (CGFloat) -> Void = { _ in }
+        private var room: CGFloat = 0
         private weak var row: NSView?
         private var area: NSTrackingArea?
         private weak var chevron: NSView?
         private var hiding: NSKeyValueObservation?
+        private var moving: NSKeyValueObservation?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -298,6 +312,7 @@ private struct RowHover: NSViewRepresentable {
         override func layout() {
             super.layout()
             watch()
+            measure()
         }
 
         private func watch() {
@@ -323,10 +338,22 @@ private struct RowHover: NSViewRepresentable {
             hiding = button.observe(\.isHidden, options: .initial) { button, _ in
                 MainActor.assumeIsolated { if button.isHidden { button.isHidden = false } }
             }
+            moving = button.observe(\.frame) { [weak self] _, _ in MainActor.assumeIsolated { self?.measure() } }
+            measure()
+        }
+
+        private func measure() {
+            guard let row, let chevron else { return }
+            let found = chevron.frame.minX - convert(bounds, to: row).minX
+            guard found > 0, found != room else { return }
+            room = found
+            // SwiftUI can be in the middle of an update here.
+            RunLoop.main.perform(inModes: [.common]) { [weak self] in MainActor.assumeIsolated { self?.measured(found) } }
         }
 
         func stop() {
             hiding = nil
+            moving = nil
             chevron = nil
             if let area { row?.removeTrackingArea(area) }
             row = nil

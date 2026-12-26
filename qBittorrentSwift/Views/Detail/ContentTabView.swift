@@ -52,7 +52,7 @@ struct ContentTabView: View {
                     .customizationID("progress")
 
                 TableColumn("Download Priority") {
-                    Text($0.priority.rawValue).foregroundStyle(.secondary)
+                    Text($0.priority.rawValue).foregroundStyle(.quiet)
                 }
                 .width(min: 110, ideal: 150)
                 .customizationID("priority")

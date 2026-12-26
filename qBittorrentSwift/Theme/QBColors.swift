@@ -40,3 +40,8 @@ struct RowTint: ShapeStyle {
         environment.backgroundProminence == .increased ? AnyShapeStyle(.primary) : AnyShapeStyle(color)
     }
 }
+
+extension ShapeStyle where Self == RowTint {
+    /// Grey, and white in a selected row.
+    static var quiet: RowTint { RowTint(color: .secondary) }
+}
