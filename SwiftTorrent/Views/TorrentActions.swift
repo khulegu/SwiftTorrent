@@ -166,7 +166,7 @@ struct TorrentActions: View {
             text.deleteToBeginningOfLine(nil)
             return true
         }
-        return window.identifier?.rawValue != qBittorrentSwiftApp.mainWindow
+        return window.identifier?.rawValue != SwiftTorrentApp.mainWindow
     }
 
     // MARK: Sometimes

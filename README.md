@@ -51,19 +51,17 @@ all, says whether each one answers, and adds, changes, sorts and removes them.
 
 ## Build & run
 
-The project, its module and the source folder still have the old name, qBittorrentSwift.
-
 Open in Xcode and press ⌘R:
 
 ```sh
-open qBittorrentSwift.xcodeproj
+open SwiftTorrent.xcodeproj
 ```
 
 Or from the command line:
 
 ```sh
-xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift -configuration Debug build
-open "$(xcodebuild -project qBittorrentSwift.xcodeproj -scheme qBittorrentSwift -configuration Debug -showBuildSettings 2>/dev/null | awk '/ BUILT_PRODUCTS_DIR /{print $3}')/SwiftTorrent.app"
+xcodebuild -project SwiftTorrent.xcodeproj -scheme SwiftTorrent -configuration Debug build
+open "$(xcodebuild -project SwiftTorrent.xcodeproj -scheme SwiftTorrent -configuration Debug -showBuildSettings 2>/dev/null | awk '/ BUILT_PRODUCTS_DIR /{print $3}')/SwiftTorrent.app"
 ```
 
 Set `QBT_MOCK=1` in the environment to run with sample data instead of the real engine.
@@ -75,8 +73,8 @@ Set `QBT_MOCK=1` in the environment to run with sample data instead of the real 
 ## Layout
 
 ```
-qBittorrentSwift/
-├── qBittorrentSwiftApp.swift     # @main App
+SwiftTorrent/
+├── SwiftTorrentApp.swift         # @main App
 ├── ContentView.swift             # root: toolbar + split view + status bar
 ├── Models/                       # Torrent, TorrentFile, TorrentState, Peer, TrackerInfo, filters
 ├── Shortcuts/                    # actions for the Shortcuts app, Spotlight and Siri; SpotlightIndex.swift lists the torrents there
@@ -132,5 +130,5 @@ key from every user; it is kept in the Keychain.
 ## License
 
 MIT, see [LICENSE](LICENSE). The licenses of libtorrent, OpenSSL, Boost and Sparkle are in
-[Licenses.txt](qBittorrentSwift/Licenses.txt), which the Licenses window shows; after a new version of one of
+[Licenses.txt](SwiftTorrent/Licenses.txt), which the Licenses window shows; after a new version of one of
 them, change its number there and look if its license changed. No qBittorrent (GPL) source is used.

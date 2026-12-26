@@ -11,7 +11,7 @@ struct AppCommands: Commands {
     var body: some Commands {
         let _ = MainWindow.open = showWindow
         CommandGroup(replacing: .appInfo) {
-            Button("About SwiftTorrent", systemImage: "info.circle") { openWindow(id: qBittorrentSwiftApp.aboutWindow) }
+            Button("About SwiftTorrent", systemImage: "info.circle") { openWindow(id: SwiftTorrentApp.aboutWindow) }
             if Updates.shared.isAvailable {
                 Button("Check for Updates…", systemImage: "arrow.triangle.2.circlepath") { Updates.shared.check() }
                     .disabled(!Updates.shared.canCheck)
@@ -26,7 +26,7 @@ struct AppCommands: Commands {
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(isLocked)
             Divider()
-            Button("Create Torrent…", systemImage: "doc.badge.gearshape") { openWindow(id: qBittorrentSwiftApp.creatorWindow) }
+            Button("Create Torrent…", systemImage: "doc.badge.gearshape") { openWindow(id: SwiftTorrentApp.creatorWindow) }
                 .keyboardShortcut("n")
             Divider()
             Button("Import from qBittorrent…", systemImage: "square.and.arrow.down.on.square") { showWindow(); model.showsImport = true }
@@ -89,11 +89,11 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Welcome to SwiftTorrent", systemImage: "hand.wave") {
                 Setup.shared.startAgain()
-                openWindow(id: qBittorrentSwiftApp.setupWindow)
+                openWindow(id: SwiftTorrentApp.setupWindow)
             }
             .disabled(isLocked)
             Divider()
-            Button("Licenses", systemImage: "doc.text") { openWindow(id: qBittorrentSwiftApp.licensesWindow) }
+            Button("Licenses", systemImage: "doc.text") { openWindow(id: SwiftTorrentApp.licensesWindow) }
         }
 
         CommandMenu("Server") { ServerChoices(servers: servers).disabled(isLocked) }
@@ -102,7 +102,7 @@ struct AppCommands: Commands {
     /// Of this Mac's model, also when a server's torrents are shown.
     private var isLocked: Bool { AppModel.shared.isLocked }
 
-    private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
+    private func showWindow() { Setup.shared.finish(); openWindow(id: SwiftTorrentApp.mainWindow) }
 }
 
 /// "Use Groups" and "Group By", in the View menu and in the menu of the list's empty part, as in Finder.

@@ -10,7 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 NEW="${1:-}"
-PROJECT="qBittorrentSwift.xcodeproj/project.pbxproj"
+PROJECT="SwiftTorrent.xcodeproj/project.pbxproj"
 
 [[ "$NEW" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "Give a version like 1.2.0."
 [[ -z "$(git status --porcelain)" ]] || die "There are changes that aren't committed."

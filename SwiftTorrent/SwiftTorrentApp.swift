@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct qBittorrentSwiftApp: App {
+struct SwiftTorrentApp: App {
     static let mainWindow = "main", creatorWindow = "creator", logWindow = "log", statisticsWindow = "statistics", setupWindow = "setup"
     static let aboutWindow = "about", licensesWindow = "licenses"
 
@@ -118,15 +118,15 @@ private struct AfterSetup: ViewModifier {
     /// A window can only be dismissed once it is on the screen, so until then nobody should see it.
     private func sendAway() async {
         for _ in 0..<100 {
-            let window = NSApp.windows.first { $0.identifier?.rawValue == qBittorrentSwiftApp.mainWindow }
+            let window = NSApp.windows.first { $0.identifier?.rawValue == SwiftTorrentApp.mainWindow }
             window?.alphaValue = 0
             if let window, window.isVisible {
-                dismissWindow(id: qBittorrentSwiftApp.mainWindow)
+                dismissWindow(id: SwiftTorrentApp.mainWindow)
                 window.alphaValue = 1
                 break
             }
             try? await Task.sleep(for: .milliseconds(20))
         }
-        openWindow(id: qBittorrentSwiftApp.setupWindow)
+        openWindow(id: SwiftTorrentApp.setupWindow)
     }
 }
