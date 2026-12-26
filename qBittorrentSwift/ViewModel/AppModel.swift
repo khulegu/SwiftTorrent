@@ -321,6 +321,9 @@ final class AppModel {
         engine.onEvents = { [weak self] events in
             MainActor.assumeIsolated { self?.handle(events) }
         }
+        (engine as? LibTorrentEngine)?.isFinishing = { [weak self] hash in
+            MainActor.assumeIsolated { self?.justFinished[hash] != nil || Automation.isBusy(with: hash) }
+        }
     }
 
     /// What only the app itself does, not a preview or a test with its own model.
@@ -776,7 +779,7 @@ final class AppModel {
     func reveal(_ ids: Set<Torrent.ID>) {
         let ids = ids.intersection(torrents.map(\.id))
         guard !ids.isEmpty else { return }
-        if !ids.isSubset(of: filteredTorrents.map(\.id)) {
+        if sidebar.page != nil || !ids.isSubset(of: filteredTorrents.map(\.id)) {
             sidebar.showAll()
             searchText = ""
         }
@@ -1349,6 +1352,8 @@ final class AppModel {
     }
 
     /// One torrent asks for a file name, several for a folder.
+    private static let noTorrentFile = "A magnet link has none until its file list has arrived, and a v2 torrent sometimes not until it is complete."
+
     func chooseExport(_ ids: Set<Torrent.ID>) {
         guard ids.count > 1 else { ids.first.map(chooseExport); return }
         let panel = NSOpenPanel()
@@ -1365,7 +1370,7 @@ final class AppModel {
                 left -= 1
                 if !worked { failed += 1 }
                 guard left == 0, failed > 0 else { return }
-                self?.message = AppMessage(title: "\(counted(failed, "torrent file")) couldn\u{2019}t be saved", text: "A magnet link has none until its file list has arrived.")
+                self?.message = AppMessage(title: "\(counted(failed, "torrent file")) couldn\u{2019}t be saved", text: Self.noTorrentFile)
             }
         }
     }
@@ -1377,7 +1382,7 @@ final class AppModel {
         panel.allowedContentTypes = [.torrent]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         engine.exportTorrent(id, to: url.path) { [weak self] worked in
-            if !worked { self?.message = AppMessage(title: "The torrent file couldn\u{2019}t be saved", item: torrent.name, text: "A magnet link has none until its file list has arrived.") }
+            if !worked { self?.message = AppMessage(title: "The torrent file couldn\u{2019}t be saved", item: torrent.name, text: Self.noTorrentFile) }
         }
     }
 

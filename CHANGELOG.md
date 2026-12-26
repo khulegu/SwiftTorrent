@@ -4,6 +4,24 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- After you remove a torrent, its files go to the Trash at once. Before, that could take ten seconds, and adding a torrent
+  in that time stopped the whole app for three.
+- Adding a torrent again right after you removed it can no longer put its new files in the Trash.
+- Magnet links of the newer kind (v2) work in the Add dialog, and such a torrent keeps its category, tags and folder when
+  its file list arrives.
+- A second magnet for the same torrent brings its own trackers. The options of a magnet you removed are no longer used
+  when you add it again.
+- "First and last pieces first" stays on when you change the priority of a file.
+- Addresses that an eMule list (.dat) allows are no longer blocked.
+- With "Remove" at a share limit, the notification and your program run first. With "Remove with files", the files stay
+  until your program has ended.
+- RSS: several articles are added together instead of with a dialog for each, an article that is in two feeds is only
+  added once, and a new feed no longer goes into a folder you removed.
+- You can undo a removal on the Search and RSS pages too.
+- A torrent you choose in the menu bar is always shown, also when the search field has text or another page is open.
+- "Find Peers With" for several torrents changes only the switch you click.
+- A click behind an open dialog no longer changes which torrents are selected.
+- With a remote server, the list is right again after a command that failed.
 - Renaming the files of a torrent can no longer close the app.
 - A finished download always gets to its folder. When it can't be moved, because the disk isn't connected or is full, the
   app tells you, keeps the files where they are, and tries again by itself, also after a restart. Before, it stayed in

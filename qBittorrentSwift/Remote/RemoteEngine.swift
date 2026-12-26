@@ -38,6 +38,8 @@ final class RemoteEngine: TorrentEngine {
 
     // What the server has told so far. Its answers only hold what changed since the last one.
     private var answerID = 0
+    /// What was changed here in advance may be wrong, so the next answer has to hold everything.
+    private var needsEverything = false
     private var fields: [String: [String: Any]] = [:]   // by hash
     private var byHash: [String: Torrent] = [:]
     private var hashes: [Torrent.ID: String] = [:]
@@ -191,7 +193,14 @@ final class RemoteEngine: TorrentEngine {
     @MainActor
     private func refresh() async throws {
         isDue = false
-        apply(try await client.object("sync/maindata", ["rid": String(answerID)]))
+        let asksForAll = needsEverything
+        needsEverything = false
+        do {
+            apply(try await client.object("sync/maindata", ["rid": String(asksForAll ? 0 : answerID)]))
+        } catch {
+            if asksForAll { needsEverything = true }
+            throw error
+        }
         onChange?()
         guard let focus, byHash[focus] != nil else { return }
         do {
@@ -571,7 +580,7 @@ final class RemoteEngine: TorrentEngine {
             guard let self, !Task.isCancelled else { return }
             self.worker = nil
             if let failure {
-                self.answerID = 0   // what was changed here in advance may be wrong
+                self.needsEverything = true   // also when an answer is on its way right now
                 self.unsent = unsent
                 self.onFailure?(failure, unsent.isEmpty)
             }

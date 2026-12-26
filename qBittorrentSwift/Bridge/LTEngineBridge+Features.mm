@@ -41,11 +41,15 @@ bool parseAddress(std::string text, lt::address &out) {
     return !ec;
 }
 
-bool addRange(lt::ip_filter &filter, std::string const &range) {
+bool parseRange(std::string const &range, lt::address &first, lt::address &last) {
     std::size_t const dash = range.find('-');
-    lt::address first, last;
     if (dash == std::string::npos || !parseAddress(range.substr(0, dash), first) || !parseAddress(range.substr(dash + 1), last)) return false;
-    if (first.is_v4() != last.is_v4() || last < first) return false;
+    return first.is_v4() == last.is_v4() && !(last < first);
+}
+
+bool addRange(lt::ip_filter &filter, std::string const &range) {
+    lt::address first, last;
+    if (!parseRange(range, first, last)) return false;
     filter.add_rule(first, last, lt::ip_filter::blocked);
     return true;
 }
@@ -59,12 +63,10 @@ long readTextList(std::istream &in, lt::ip_filter &filter) {
         if (line.empty() || line[0] == '#' || line.rfind("//", 0) == 0) continue;
         std::size_t const comma = line.find(',');
         std::string range = comma == std::string::npos ? line : line.substr(0, comma);
-        if (range.find('-') != std::string::npos && addRange(filter, range)) {
-            // In a .dat, a level above 127 means "allowed".
-            if (comma != std::string::npos && std::atoi(line.c_str() + comma + 1) > 127) continue;
-            ++rules;
-            continue;
-        }
+        // In a .dat, a level above 127 means "allowed".
+        lt::address first, last;
+        if (comma != std::string::npos && std::atoi(line.c_str() + comma + 1) > 127 && parseRange(range, first, last)) continue;
+        if (addRange(filter, range)) { ++rules; continue; }
         std::size_t const colon = line.rfind(':');
         if (colon != std::string::npos && addRange(filter, line.substr(colon + 1))) ++rules;
     }
@@ -237,10 +239,15 @@ long readBinaryList(std::istream &in, lt::ip_filter &filter) {
         lt::error_code ec;
         lt::add_torrent_params params = lt::parse_magnet_uri(magnet.UTF8String, ec);
         if (ec) return;
-        std::string const key(LTHashString(params.info_hashes).UTF8String);
+        std::string const key([self keyOfNew:params.info_hashes adding:YES].UTF8String);
         {
             std::lock_guard<std::mutex> guard(_stateLock);
-            if (_handles.count(key) || _metadataFetches.count(key) || _fetchedMetadata.count(key)) return;
+            if (_handles.count(key) || _metadataFetches.count(key)) return;
+            if (auto const it = _fetchedMetadata.find(key); it != _fetchedMetadata.end()) {
+                // The file list is the same, but the trackers are those of this magnet.
+                it->second.file = [self writeFetched:key info:it->second.info magnet:params];
+                return;
+            }
             _metadataFetches[key] = params;
         }
         params.save_path = std::string(NSTemporaryDirectory().UTF8String);
@@ -253,7 +260,7 @@ long readBinaryList(std::istream &in, lt::ip_filter &filter) {
 - (NSString *)metadataFileFor:(NSString *)infoHash {
     std::lock_guard<std::mutex> guard(_stateLock);
     auto it = _fetchedMetadata.find(std::string(infoHash.UTF8String));
-    return it == _fetchedMetadata.end() ? nil : LTString(it->second);
+    return it == _fetchedMetadata.end() ? nil : LTString(it->second.file);
 }
 
 - (void)cancelMetadataFetch:(NSString *)infoHash {
@@ -268,6 +275,7 @@ long readBinaryList(std::istream &in, lt::ip_filter &filter) {
         }
         lt::torrent_handle h = _session->find_torrent(hashes.has_v1() ? hashes.v1 : hashes.get_best());
         if (h.is_valid()) _session->remove_torrent(h);
+        [self forgetKeyOf:hashes];
         std::lock_guard<std::mutex> guard(_stateLock);
         _metadataFetches.erase(key);
     } catch (...) { LTLogException(_cmd); }

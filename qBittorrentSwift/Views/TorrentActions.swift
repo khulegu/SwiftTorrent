@@ -197,9 +197,9 @@ struct TorrentActions: View {
             Divider()
             Text("Find Peers With")
             Group {
-                discovery("DHT", \.usesDHT) { ($0, summary.usesPeX, summary.usesLSD) }
-                discovery("Peer Exchange", \.usesPeX) { (summary.usesDHT, $0, summary.usesLSD) }
-                discovery("Local Peer Discovery", \.usesLSD) { (summary.usesDHT, summary.usesPeX, $0) }
+                discovery("DHT", \.usesDHT, \.usesDHT)
+                discovery("Peer Exchange", \.usesPeX, \.usesPeX)
+                discovery("Local Peer Discovery", \.usesLSD, \.usesLSD)
             }
             .disabled(!canChooseDiscovery)
         }
@@ -228,10 +228,13 @@ struct TorrentActions: View {
 
     // MARK: Helpers
 
-    private func discovery(_ title: String, _ state: KeyPath<SelectionSummary, Bool>, _ change: @escaping (Bool) -> (Bool, Bool, Bool)) -> some View {
+    private func discovery(_ title: String, _ state: KeyPath<SelectionSummary, Bool>, _ own: WritableKeyPath<Torrent, Bool>) -> some View {
         Toggle(title, isOn: Binding(get: { summary[keyPath: state] }, set: { on in
-            let (dht, pex, lsd) = change(on)
-            ids.forEach { model.engine.setDiscovery($0, dht: dht, pex: pex, lsd: lsd) }
+            // The other two stay as each torrent has them.
+            for var torrent in model.torrents where ids.contains(torrent.id) {
+                torrent[keyPath: own] = on
+                model.engine.setDiscovery(torrent.id, dht: torrent.usesDHT, pex: torrent.usesPeX, lsd: torrent.usesLSD)
+            }
         }))
     }
 

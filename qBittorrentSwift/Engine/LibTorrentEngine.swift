@@ -27,6 +27,8 @@ final class LibTorrentEngine: TorrentEngine {
     var recheckedAfterCompletion: Set<String> = []
     /// Moves out of the folder for incomplete torrents, asked for since launch.
     var finishMoves: [String: FinishMove] = [:]
+    /// Torrents that still have something to do after their download, by hash.
+    var isFinishing: ((String) -> Bool)?
     /// Finished in this run. libtorrent also says so at launch and after every recheck.
     var finished: Set<String> = []
     private var timer: Timer?
@@ -264,8 +266,6 @@ final class LibTorrentEngine: TorrentEngine {
 
         torrents = order.compactMap { byHash[$0] }
 
-        enforceSeedingLimits()
-
         if !isExtra {
             recordSpeedSample(download: snapshot.downloadRate, upload: snapshot.uploadRate)
 
@@ -278,6 +278,9 @@ final class LibTorrentEngine: TorrentEngine {
 
         onChange?()
         if !snapshot.events.isEmpty { handle(snapshot.events) }
+        let count = torrents.count
+        enforceSeedingLimits()
+        if torrents.count != count { onChange?() }
     }
 
     private static func apply(_ peers: [LTPeerInfo], _ detail: LTTorrentDetail?, to torrent: inout Torrent) {
@@ -651,12 +654,18 @@ final class LibTorrentEngine: TorrentEngine {
             guard hitRatio || hitTime || hitIdle else { continue }
             switch torrent.limitAction ?? TorrentSettings.shareLimitAction {
             case .stop: bridge.pause(hash)
-            case .remove where organization.finishPaths[hash] != nil: break   // its files would never get to their folder
+            // Its files would never get to their folder, or its program wouldn't run. The event for the end can come a poll later.
+            case .remove where organization.finishPaths[hash] != nil: break
+            case .remove where isStillFinishing(torrent), .removeWithFiles where isStillFinishing(torrent): break
             case .remove: remove(torrent.id, files: .keep)
             case .removeWithFiles: remove(torrent.id, files: .erase)
             case .superSeed: if !torrent.superSeeding { bridge.setSuperSeeding(hash, enabled: true) }
             }
         }
+    }
+
+    private func isStillFinishing(_ torrent: Torrent) -> Bool {
+        isFinishing?(torrent.hash) == true || (torrent.completedOn?.timeIntervalSinceNow ?? -60) > -5
     }
 
     func renameTorrent(_ id: Torrent.ID, name: String) {
@@ -741,9 +750,8 @@ final class LibTorrentEngine: TorrentEngine {
             if !path.isEmpty, organization.categoryPaths[name] == nil { organization.categoryPaths[name] = path }
         }
         for entry in torrents where byHash[entry.id] == nil {
-            guard bridge.importQBittorrentResume(entry.resumeFile.path, metadata: entry.metadataFile?.path,
+            guard let hash = bridge.importQBittorrentResume(entry.resumeFile.path, metadata: entry.metadataFile?.path,
                                                  stopped: entry.isStopped || !startRunning) else { continue }
-            let hash = entry.id
             if !entry.category.isEmpty {
                 organization.categories[hash] = entry.category
                 organization.knownCategories.insert(entry.category)

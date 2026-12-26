@@ -35,7 +35,8 @@ enum RightClickSelection {
     }
 
     static func select(at event: NSEvent) {
-        guard let window = event.window, let table = table(under: event),
+        // Behind an open dialog the window takes no clicks.
+        guard let window = event.window, window.attachedSheet == nil, let table = table(under: event),
               // In a sidebar, a selection changes what the window shows.
               table.effectiveStyle != .sourceList else { return }
         let row = table.row(at: table.convert(event.locationInWindow, from: nil))

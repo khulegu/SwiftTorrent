@@ -54,8 +54,15 @@ struct LTLeavingFiles {
     NSString *name;
     NSString *folder;                   // the save path
     NSArray<NSString *> *paths;         // absolute
+    NSDictionary<NSString *, NSString *> *renamed;    // those with a rename on its way: path → the new one
     std::chrono::steady_clock::time_point deadline;   // not later than this, closed or not
     bool closed = false;
+};
+
+/// A file list that was fetched for the Add dialog.
+struct LTFetchedMetadata {
+    std::string file;                   // the .torrent
+    std::vector<char> info;             // its "info" part, as it came
 };
 
 /// The file names of a torrent, copied. libtorrent renames files on its own thread, in the very list
@@ -86,13 +93,22 @@ struct LTFileNames {
     // processing, since each pop invalidates the alerts returned by the previous one.
     std::mutex _stateLock;
     std::mutex _alertLock;
+    std::mutex _priorityLock;            // held while first and last pieces are set; never taken inside _stateLock
+    std::mutex _trashLock;               // held while files go to the Trash; never taken inside _stateLock
+
+    // A magnet with one hash may turn out to have the other one too. It keeps the key it was added
+    // under: each of its hashes → that key. Guarded by _keyLock.
+    std::mutex _keyLock;
+    std::unordered_map<std::string, std::string> _keys;
 
     // Metadata fetched for the Add dialog: these torrents are never shown or saved.
     std::map<std::string, lt::add_torrent_params> _metadataFetches;   // info-hash → the magnet
-    std::map<std::string, std::string> _fetchedMetadata;              // info-hash → .torrent file
+    std::map<std::string, LTFetchedMetadata> _fetchedMetadata;        // by info-hash
     std::set<std::string> _restored;                                  // loaded at launch, so not "added" now
     std::unordered_map<std::string, LTFileNames> _fileNames;          // guarded by _stateLock
     std::set<std::string> _stopOnMetadata;                            // stop these once their file list is known
+    std::set<std::string> _firstLast;                                 // first and last pieces come first; guarded by _stateLock
+    std::set<std::string> _changedPriorities;                         // only touched while handling alerts
 
     std::atomic<bool> _appendIncompleteSuffix;
     NSMutableArray<LTEvent *> *_events;                               // since the last refresh
@@ -100,6 +116,13 @@ struct LTFileNames {
     std::string _sessionStatePath;
 }
 - (lt::torrent_handle)handleFor:(NSString *)infoHash;
+/// What a torrent is known by everywhere above the bridge.
+- (NSString *)keyOf:(lt::info_hash_t const &)hashes;
+/// The same for one that may be new. `adding`: remembers the key.
+- (NSString *)keyOfNew:(lt::info_hash_t const &)hashes adding:(BOOL)adding;
+- (void)remember:(NSString *)key of:(lt::info_hash_t const &)hashes;
+- (void)forgetKeyOf:(lt::info_hash_t const &)hashes;
+- (std::string)writeFetched:(std::string const &)key info:(std::vector<char> const &)info magnet:(lt::add_torrent_params const &)magnet;
 /// A copy of the torrent's file list, made on libtorrent's own thread between two renames.
 /// nullptr without a file list.
 - (std::shared_ptr<lt::torrent_info const>)copyOfInfo:(lt::torrent_handle const &)h;
@@ -112,5 +135,4 @@ struct LTFileNames {
 
 extern std::string const kIncompleteSuffix;
 NSString *LTString(std::string const &s);
-NSString *LTHashString(lt::info_hash_t const &ih);
 void LTLogException(SEL sel);

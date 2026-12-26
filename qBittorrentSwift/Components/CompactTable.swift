@@ -77,7 +77,7 @@ private struct CompactTable: NSViewRepresentable {
         }
 
         private func noteClick(_ event: NSEvent) {
-            guard rowClicked != nil, let table, event.window == window, event.modifierFlags.isDisjoint(with: [.command, .shift, .control]),
+            guard rowClicked != nil, let table, event.window == window, window?.attachedSheet == nil, event.modifierFlags.isDisjoint(with: [.command, .shift, .control]),
                   RightClickSelection.table(under: event) === table else { return }
             let row = table.row(at: table.convert(event.locationInWindow, from: nil))
             guard row >= 0, table.rowView(atRow: row, makeIfNecessary: false)?.isGroupRowStyle != true else { return }

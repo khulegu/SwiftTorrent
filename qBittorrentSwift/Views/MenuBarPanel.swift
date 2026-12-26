@@ -82,10 +82,7 @@ struct MenuBarPanel: View {
         } else {
             ForEach(list.prefix(Self.rowLimit)) { torrent in
                 MenuBarRow(torrent: torrent, start: { model.start([torrent.id]) }, stop: { model.stop([torrent.id]) }) {
-                    show {
-                        model.sidebar.showAll()
-                        model.selection = [torrent.id]
-                    }
+                    show { model.reveal([torrent.id]) }
                 }
             }
             if list.count > Self.rowLimit {

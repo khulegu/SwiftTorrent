@@ -71,6 +71,8 @@ private struct MainPane: View {
         VStack(spacing: 0) {
             if model.waitingCount > 0 { ConnectionBanner() }
             page.frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The sidebar can remove torrents from here too.
+                .modifier(RemovalToast())
             StatusBarView()
         }
     }

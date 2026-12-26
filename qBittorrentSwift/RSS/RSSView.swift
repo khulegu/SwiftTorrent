@@ -65,6 +65,7 @@ struct RSSView: View {
             }
         }
         .onAppear { if selection == nil { selection = "all" } }
+        .onChange(of: store.feeds.map(\.id) + store.folders) { if !isSelectionThere { selection = "all" } }
     }
 
     // MARK: Feeds
@@ -139,8 +140,14 @@ struct RSSView: View {
 
     private var selectedFolder: String {
         guard let selection else { return "" }
-        if selection.hasPrefix("folder:") { return String(selection.dropFirst("folder:".count)) }
+        if selection.hasPrefix("folder:") { return isSelectionThere ? String(selection.dropFirst("folder:".count)) : "" }
         return store.feed(selection)?.folder ?? ""
+    }
+
+    /// The list keeps the selection of a feed or folder that was removed.
+    private var isSelectionThere: Bool {
+        guard let selection, selection != "all" else { return true }
+        return selection.hasPrefix("folder:") ? store.folders.contains(String(selection.dropFirst("folder:".count))) : store.feed(selection) != nil
     }
 
     // MARK: Articles
@@ -149,7 +156,8 @@ struct RSSView: View {
         var feed: RSSFeed.ID
         var feedName: String
         var article: RSSArticle
-        var id: String { article.id }
+        /// Two feeds of a site can have the same article.
+        var id: String { feed + "\n" + article.id }
     }
 
     private var rows: [Row] {
@@ -180,11 +188,13 @@ struct RSSView: View {
             TableColumn("Date") { Text(Format.date($0.article.date)).foregroundStyle(.quiet) }.width(min: 110, ideal: 150)
         }
         .tableStyle(.inset(alternatesRowBackgrounds: true))
-        .contextMenu(forSelectionType: RSSArticle.ID.self) { ids in
+        .contextMenu(forSelectionType: Row.ID.self) { ids in
             Group {
                 let chosen = rows.filter { ids.contains($0.id) }
                 if !chosen.isEmpty {
-                    Button(chosen.count > 1 ? "Download \(chosen.count) Torrents" : "Download Torrent", systemImage: "arrow.down.circle") { chosen.forEach { download($0.article) } }
+                    let count = addresses(of: chosen).count
+                    Button(count > 1 ? "Download \(count) Torrents" : "Download Torrent", systemImage: "arrow.down.circle") { model.open(addresses(of: chosen)) }
+                        .disabled(count == 0)
                     if chosen.contains(where: { !$0.article.link.isEmpty }) {
                         Button("Open Page", systemImage: "safari") { chosen.compactMap { URL(string: $0.article.link) }.forEach(Self.openPage) }
                     }
@@ -195,13 +205,19 @@ struct RSSView: View {
             }
             .labelStyle(.titleAndIcon)
         } primaryAction: { ids in
-            rows.filter { ids.contains($0.id) }.forEach { download($0.article) }
+            model.open(addresses(of: rows.filter { ids.contains($0.id) }))
         }
         .onChange(of: articleSelection) { mark(rows.filter { articleSelection.contains($0.id) && !$0.article.isRead }, read: true) }
     }
 
     private func mark(_ rows: [Row], read: Bool) {
-        for (feed, group) in Dictionary(grouping: rows, by: \.feed) { store.markRead(Set(group.map(\.id)), in: feed, read: read) }
+        for (feed, group) in Dictionary(grouping: rows, by: \.feed) { store.markRead(Set(group.map(\.article.id)), in: feed, read: read) }
+    }
+
+    /// Each once, also when two feeds have it. Together, several don't ask one by one.
+    private func addresses(of rows: [Row]) -> [URL] {
+        var seen: Set<String> = []
+        return rows.map(\.article.torrentURL).filter { !$0.isEmpty && seen.insert($0).inserted }.compactMap(URL.init(string:))
     }
 
     private func download(_ article: RSSArticle) {
