@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The app is called SwiftTorrent everywhere: also to peers and trackers, and in the name of its folder in
+  `~/Library/Application Support`. The old folder gets the new name by itself at the next start.
 - After you remove a torrent, its files go to the Trash at once. Before, that could take ten seconds, and adding a torrent
   in that time stopped the whole app for three.
 - Adding a torrent again right after you removed it can no longer put its new files in the Trash.

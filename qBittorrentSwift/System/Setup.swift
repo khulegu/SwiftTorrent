@@ -38,7 +38,7 @@ final class Setup {
         guard !Self.isPreview else { return }
         let defaults = UserDefaults.standard
         if defaults.object(forKey: Self.doneKey) == nil {
-            let wasUsed = FileManager.default.fileExists(atPath: URL.applicationSupportDirectory.appending(path: "qBittorrentSwift").path)
+            let wasUsed = AppFolders.hasData
             if wasUsed {
                 // Downloads went to this folder before there was a setup. For these people they still do.
                 if (defaults.string(forKey: "downloadPath") ?? "").isEmpty {

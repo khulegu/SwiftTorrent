@@ -296,17 +296,17 @@ void LTLogException(SEL sel) { logBridgeException(sel); }
     return [NSString stringWithUTF8String:lt::version()];
 }
 
-- (instancetype)initWithDefaultSavePath:(NSString *)savePath enablePeX:(BOOL)enablePeX {
+- (instancetype)initWithDefaultSavePath:(NSString *)savePath dataFolder:(NSString *)dataFolder enablePeX:(BOOL)enablePeX {
     self = [super init];
     if (self) {
         _defaultSavePath = std::string(savePath.UTF8String);
         _events = [NSMutableArray array];
-        [self prepareResumeDirectory];
+        [self prepareResumeDirectoryIn:dataFolder];
 
         lt::settings_pack sp;
         sp.set_str(lt::settings_pack::listen_interfaces, "0.0.0.0:6881");
         NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"0";
-        sp.set_str(lt::settings_pack::user_agent, "qBittorrentSwift/" + std::string(version.UTF8String) + " libtorrent/" LIBTORRENT_VERSION);
+        sp.set_str(lt::settings_pack::user_agent, "SwiftTorrent/" + std::string(version.UTF8String) + " libtorrent/" LIBTORRENT_VERSION);
         sp.set_bool(lt::settings_pack::enable_dht, true);
         sp.set_bool(lt::settings_pack::enable_lsd, true);
         sp.set_int(lt::settings_pack::alert_mask,
@@ -333,9 +333,8 @@ void LTLogException(SEL sel) { logBridgeException(sel); }
     return self;
 }
 
-- (void)prepareResumeDirectory {
-    NSArray *paths = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES);
-    NSString *base = [paths.firstObject stringByAppendingPathComponent:@"qBittorrentSwift/resume"];
+- (void)prepareResumeDirectoryIn:(NSString *)folder {
+    NSString *base = [folder stringByAppendingPathComponent:@"resume"];
     [[NSFileManager defaultManager] createDirectoryAtPath:base withIntermediateDirectories:YES attributes:nil error:nil];
     _resumeDir = std::string(base.UTF8String);
     _sessionStatePath = std::string([base.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"session.state"].UTF8String);

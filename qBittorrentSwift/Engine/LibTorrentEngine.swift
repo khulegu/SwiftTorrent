@@ -35,7 +35,7 @@ final class LibTorrentEngine: TorrentEngine {
     private var ticks = 0
     private var terminationObserver: NSObjectProtocol?
 
-    private let pollQueue = DispatchQueue(label: "qBittorrentSwift.poll", qos: .userInitiated)
+    private let pollQueue = DispatchQueue(label: "SwiftTorrent.poll", qos: .userInitiated)
     private var pollInFlight = false
     private var isPollWanted = false
     private var pollSequence = 0
@@ -61,7 +61,7 @@ final class LibTorrentEngine: TorrentEngine {
     private var appliedIPFilter: [String]?
     private var appliedTorrentLimits: [Int]?
     private var appliedPaths: [String] = []
-    private let filterQueue = DispatchQueue(label: "qBittorrentSwift.ipfilter", qos: .utility)
+    private let filterQueue = DispatchQueue(label: "SwiftTorrent.ipfilter", qos: .utility)
 
     // App-level organization layer.
     struct Organization: Codable {
@@ -126,15 +126,13 @@ final class LibTorrentEngine: TorrentEngine {
     static let demoMagnet = "magnet:?xt=urn:btih:dd8255ecdc7ca55fb0bbf81323d87062db1f6d1c&dn=Big+Buck+Bunny&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce&tr=udp%3A%2F%2Fexplodie.org%3A6969&tr=udp%3A%2F%2Fopen.demonii.com%3A1337%2Fannounce&tr=udp%3A%2F%2Ftracker.openbittorrent.com%3A6969%2Fannounce"
 
     init() {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("qBittorrentSwift", isDirectory: true)
-        try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+        let support = AppFolders.data
         organizationURL = support.appendingPathComponent("organization.json")
 
         totalsURL = support.appendingPathComponent("statistics.json")
         if let data = try? Data(contentsOf: totalsURL), let totals = try? JSONDecoder().decode(UserTotals.self, from: data) { pastTotals = totals }
 
-        bridge = LTEngineBridge(defaultSavePath: TorrentSettings.downloadPath, enablePeX: pexEnabled)
+        bridge = LTEngineBridge(defaultSavePath: TorrentSettings.downloadPath, dataFolder: support.path, enablePeX: pexEnabled)
         loadOrganization()
         applyConfig()
     }

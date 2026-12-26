@@ -80,7 +80,7 @@ final class HTTPServer: @unchecked Sendable {
     typealias Handler = @Sendable (HTTPRequest) async -> HTTPResponse
 
     private let listener: NWListener
-    private let queue = DispatchQueue(label: "qBittorrentSwift.http")
+    private let queue = DispatchQueue(label: "SwiftTorrent.http")
     private let handler: Handler
     /// How large a request's body may be, decided from its headers alone.
     private let bodyLimit: @Sendable (HTTPRequest) async -> Int
