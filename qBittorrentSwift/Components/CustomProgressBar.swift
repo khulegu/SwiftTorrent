@@ -32,7 +32,7 @@ struct CustomProgressBar: View {
                 .foregroundStyle(selected ? .white : .primary)
             // The same text in the colour that reads on the filled part.
             label
-                .foregroundStyle(selected ? Color.accentColor : onFill)
+                .foregroundStyle(selected ? Color.accentColor : Self.textOnFill(colorScheme, contrast))
                 .mask(alignment: .leading) { Rectangle().frame(width: geometry.size.width * fraction) }
         }
         .frame(height: 14)
@@ -42,7 +42,7 @@ struct CustomProgressBar: View {
     }
 
     /// Increase Contrast makes the blue lighter in the dark look, too light for white.
-    private var onFill: Color { colorScheme == .dark && contrast == .increased ? .black : .white }
+    static func textOnFill(_ scheme: ColorScheme, _ contrast: ColorSchemeContrast) -> Color { scheme == .dark && contrast == .increased ? .black : .white }
 }
 
 #Preview {

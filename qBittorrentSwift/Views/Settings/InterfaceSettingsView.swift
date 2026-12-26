@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InterfaceSettingsView: View {
     @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(TableLook.key) private var tableLook = TableLook.expanded
     @AppStorage("alternatingRows") private var alternatingRows = true
     @AppStorage("colorByState") private var colorByState = false
     @AppStorage(StatusIconStyle.key) private var statusIcons = StatusIconStyle.signs
@@ -21,6 +22,8 @@ struct InterfaceSettingsView: View {
                 .onChange(of: appearance) { appearance.apply() }
             }
             SettingsSection("Transfer List") {
+                TableLookPicker(look: $tableLook)
+                    .id("Table")   // for the search
                 Picker("Status icons", selection: $statusIcons) {
                     ForEach(StatusIconStyle.allCases) { Text($0.label).tag($0) }
                 }
@@ -28,6 +31,7 @@ struct InterfaceSettingsView: View {
                     .disabled(statusIcons == .circles)
                 Toggle("Use alternating row colors", isOn: $alternatingRows)
                 Toggle("Color the status by torrent state", isOn: $colorByState)
+                    .disabled(tableLook == .minimal)   // it has no Status column
             }
             PosterSettingsSection()
             SettingsSection("Sidebar") {

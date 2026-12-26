@@ -26,6 +26,7 @@ struct SetupQuestion: View {
         case .notifications: "Hear when a download is finished?"
         case .share: "How much should you share?"
         case .look: "Light or dark?"
+        case .table: "How much do you want to see?"
         case .menuBar: "What do you want in the menu bar?"
         case .ready: "You are ready"
         }
@@ -42,6 +43,7 @@ struct SetupQuestion: View {
         case .notifications: "macOS shows a message, also when the window is closed. A click on it shows the file in Finder."
         case .share: "A torrent also sends the file to other people. That keeps it alive.\nShare only what you are allowed to share."
         case .look: "This window changes at once, so you see what you get."
+        case .table: "You can change it later, in Settings > Interface."
         case .menuBar: "It opens a small list of your torrents, also when the window is closed."
         case .ready: "Three things that are good to know:"
         }
@@ -57,6 +59,7 @@ struct SetupQuestion: View {
         case .notifications: NotificationsAnswer(status: setup.notifications)
         case .share: ShareChoices()
         case .look: LookChoices()
+        case .table: TableChoices()
         case .menuBar: MenuBarChoices()
         case .ready: SetupTips()
         }
@@ -151,6 +154,16 @@ private struct LookChoices: View {
         SetupChoices(choices: [.init(value: .system, name: "Same as my Mac", note: "Also in the evening"),
                                .init(value: .light, name: "Light", note: "Always"), .init(value: .dark, name: "Dark", note: "Always")],
                      chosen: appearance) { appearance = $0; $0.apply() }
+    }
+}
+
+private struct TableChoices: View {
+    @AppStorage(TableLook.key) private var look = TableLook.expanded
+
+    var body: some View {
+        SetupChoices(choices: [.init(value: .minimal, name: TableLook.minimal.label, note: "Long names, fewer columns"),
+                               .init(value: .expanded, name: TableLook.expanded.label, note: "Every number, as in qBittorrent")],
+                     chosen: look) { look = $0 }
     }
 }
 

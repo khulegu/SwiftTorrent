@@ -87,7 +87,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .servers: [("Servers", ["Add Server…"]), ("This Mac", ["Let other devices control this Mac"])]
         case .interface: [
             ("Appearance", ["Appearance"]),
-            ("Transfer List", ["Status icons", "Animate the icons for metadata, checking and moving", "Use alternating row colors", "Color the status by torrent state"]),
+            ("Transfer List", ["Table", "Status icons", "Animate the icons for metadata, checking and moving", "Use alternating row colors", "Color the status by torrent state"]),
             ("Posters", ["Show posters and covers"]),
             ("Sidebar", ["Show Search", "Show RSS"]),
             ("Menu Bar", ["Show in the menu bar"]),

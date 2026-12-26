@@ -85,7 +85,7 @@ qBittorrentSwift/
 ├── Views/
 │   ├── MainToolbar.swift         # customizable toolbar
 │   ├── SidebarView.swift         # STATUS / CATEGORIES / TAGS / TRACKERS
-│   ├── TorrentTableView.swift    # the torrent list, and its groups
+│   ├── TorrentTableView.swift    # the torrent list in its two looks, and its groups
 │   ├── DetailPanelView.swift     # bottom panel and its tabs
 │   ├── Detail/                   # General, Trackers, Peers, HTTP Sources, Content, Speed tabs
 │   ├── AppCommands.swift         # menu bar, Dock and context menu actions

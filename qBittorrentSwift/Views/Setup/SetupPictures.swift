@@ -19,6 +19,7 @@ struct SetupPicture: View {
         case .notifications: NotificationPicture()
         case .share: SharePicture()
         case .look: LookPicture()
+        case .table: TablePicture()
         case .menuBar: MenuBarPicture()
         case .ready: ReadyPicture()
         }
@@ -208,6 +209,68 @@ private struct LookPicture: View {
         .scaleEffect(look == scheme ? 1 : 0.88)
         .opacity(look == scheme ? 1 : 0.6)
     }
+}
+
+/// A few rows of the list, as they will look.
+private struct TablePicture: View {
+    @AppStorage(TableLook.key) private var look = TableLook.expanded
+
+    private struct Row {
+        var name: String, state: TorrentState, progress = 1.0, size: Int64, down: Int64 = 0, up: Int64 = 0, eta = "", ratio: Double
+    }
+    private static let rows = [
+        Row(name: "Tears.of.Steel.2012.2160p.WEB-DL.DDP5.1.HDR10.x265-VODO", state: .downloading, progress: 0.38, size: 6_871_947_674, down: 9_017_753, up: 419_840, eta: "8m", ratio: 0.12),
+        Row(name: "ubuntu-24.04.1-desktop-amd64.iso", state: .uploading, size: 6_335_076_762, up: 2_306_867, ratio: 5.02),
+        Row(name: "Pioneer.One.S01E04.720p.x264-VODO", state: .stalledDownloading, progress: 0.09, size: 1_288_490_189, ratio: 0.02),
+        Row(name: "Cosmos Laundromat (2015) [1080p] [BluRay] [5.1]", state: .completed, size: 2_362_232_013, ratio: 1.4),
+        Row(name: "Sintel.2010.1080p.BluRay.x264-ORCA", state: .uploading, size: 1_181_116_006, up: 1_468_006, ratio: 2.34)
+    ]
+
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 9, verticalSpacing: 0) {
+            GridRow {
+                ForEach(titles, id: \.self) { Text($0).gridColumnAlignment(["Name", "State", "Progress", "Status"].contains($0) ? .leading : .trailing) }
+            }
+            .font(.caption).foregroundStyle(.secondary).frame(height: 24)
+            ForEach(Self.rows, id: \.name) { row in
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow { cells(row) }.frame(height: 24)
+            }
+        }
+        .font(.callout)
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 12)
+        .frame(width: 640)
+        .setupCard()
+        .animation(nil, value: look)
+    }
+
+    private var titles: [String] { look == .minimal ? ["Name", "Size", "State", "Speed", "ETA", "Ratio"] : ["Name", "Size", "Progress", "Status", "Down", "Up", "ETA", "Ratio"] }
+
+    @ViewBuilder
+    private func cells(_ row: Row) -> some View {
+        let isMinimal = look == .minimal
+        HStack(spacing: 6) {
+            StatusIcon(state: row.state)
+            if isMinimal { TorrentTitle(name: row.name, isQuiet: false) } else { Text(row.name).truncationMode(.middle) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        number(Format.size(row.size))
+        if isMinimal {
+            StateBar(state: row.state, progress: row.progress).frame(width: 116)
+            number(row.down > 0 ? "↓ " + Format.speed(row.down) : row.up > 0 ? "↑ " + Format.speed(row.up) : "", row.down > 0 ? QB.downloading : QB.seeding)
+        } else {
+            CustomProgressBar(value: row.progress, fill: row.state.progressTint).frame(width: 84)
+            Text(row.state.displayName).fixedSize()
+            number(row.down > 0 ? Format.speed(row.down) : "", QB.downloading)
+            number(row.up > 0 ? Format.speed(row.up) : "", QB.seeding)
+        }
+        number(row.eta)
+        number(Format.ratio(row.ratio))
+    }
+
+    private func number(_ text: String, _ color: Color = .primary) -> some View { Text(text).foregroundStyle(color).fixedSize() }
 }
 
 private struct MenuBarPicture: View {

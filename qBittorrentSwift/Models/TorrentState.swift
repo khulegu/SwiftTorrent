@@ -37,6 +37,16 @@ enum TorrentState: String, CaseIterable, Identifiable {
         }
     }
 
+    /// For the bar of the Minimal table. A full bar already says that a stalled torrent is one that uploads.
+    var shortName: String {
+        switch self {
+        case .downloadingMetadata: "Metadata"
+        case .stalledDownloading, .stalledUploading: "Stalled"
+        case .queuedDownload, .queuedUpload: "Queued"
+        default: displayName
+        }
+    }
+
     var symbol: String {
         switch self {
         case .downloadingMetadata: "ellipsis.circle.fill"

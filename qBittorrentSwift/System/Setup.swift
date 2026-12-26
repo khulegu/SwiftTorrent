@@ -8,7 +8,7 @@ import UserNotifications
 @Observable
 final class Setup {
     /// qBittorrent comes right after the hello, so the other pages already have its answers.
-    enum Page: CaseIterable { case hello, move, folder, links, notifications, share, look, menuBar, ready }
+    enum Page: CaseIterable { case hello, move, folder, links, notifications, share, look, table, menuBar, ready }
 
     static let shared = Setup()
     private static let doneKey = "setupDone"
@@ -47,6 +47,8 @@ final class Setup {
             } else {
                 defaults.set(true, forKey: "maxRatioEnabled")
                 defaults.set(2.0, forKey: "maxRatio")
+                // Who had the app before there were two looks keeps the one they know.
+                defaults.set(TableLook.minimal.rawValue, forKey: TableLook.key)
             }
             defaults.set(wasUsed, forKey: Self.doneKey)
         }
