@@ -69,6 +69,7 @@ private struct MainPane: View {
     /// These have split views, which run under an inset, and the bar would hide their last line.
     private func aboveStatusBar(_ page: some View) -> some View {
         VStack(spacing: 0) {
+            if model.waitingCount > 0 { ConnectionBanner() }
             page.frame(maxWidth: .infinity, maxHeight: .infinity)
             StatusBarView()
         }

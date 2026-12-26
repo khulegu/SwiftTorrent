@@ -142,6 +142,7 @@ private struct ToastBar: View {
         .padding(.leading, 14)
         .padding([.vertical, .trailing], 8)
         .background(.regularMaterial, in: .capsule)
+        .background(ListCover())
         .overlay { Capsule().strokeBorder(.separator) }
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         .frame(maxWidth: 620)

@@ -108,7 +108,7 @@ struct TorrentActions: View {
             Divider()
             Button("Add Tag…") { model.ask(.addTag(to: ids)) }
             if !summary.tags.isEmpty {
-                Button("Remove All Tags") { model.tagNames.forEach { model.toggleTag($0, on: ids, enabled: false) } }
+                Button("Remove All Tags") { model.removeAllTags(from: ids) }
             }
         }
     }
@@ -150,9 +150,23 @@ struct TorrentActions: View {
 
     private var remove: some View {
         Button(ids.count > 1 ? "Remove \(ids.count) Torrents…" : "Remove…", systemImage: "trash", role: .destructive) {
-            model.requestRemoval(ids)
+            if !isMenuBar || !Self.keyWasForText() { model.requestRemoval(ids) }
         }
         .keyboardShortcut(shortcut(.delete))
+    }
+
+    /// The menu bar gets ⌘⌫ before a text field does, and there it deletes the text before the cursor.
+    /// In other windows and dialogs without a text field it does nothing.
+    private static func keyWasForText() -> Bool {
+        // Not Return on the command in the open menu, which is a key too.
+        guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 51, event.modifierFlags.contains(.command) else { return false }
+        // The list isn't on screen, so nobody sees what is selected there.
+        guard let window = NSApp.keyWindow else { return true }
+        if let text = window.firstResponder as? NSTextView, text.isEditable {
+            text.deleteToBeginningOfLine(nil)
+            return true
+        }
+        return window.identifier?.rawValue != qBittorrentSwiftApp.mainWindow
     }
 
     // MARK: Sometimes

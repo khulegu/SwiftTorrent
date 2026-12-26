@@ -150,10 +150,10 @@ private struct SearchResults: View {
 
     private func download(_ ids: Set<SearchResult.ID>) {
         let chosen = job.results.filter { ids.contains($0.id) }
-        Task {
+        model.fetch {
             var sources: [URL] = []
             for result in chosen { if let url = await model.search.source(of: result) { sources.append(url) } }
-            if !model.open(sources) { model.message = AppMessage(title: "No torrent for it", text: "The site didn\u{2019}t give a torrent. Open its page to look for another one.") }
+            if !model.open(sources) { model.tell(AppMessage(title: "No torrent for it", text: "The site didn\u{2019}t give a torrent. Open its page to look for another one.")) }
         }
     }
 }

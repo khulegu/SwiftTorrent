@@ -104,6 +104,8 @@ private struct CompactTable: NSViewRepresentable {
             if let header = table.headerView, !(header is QuietHeader) { table.headerView = QuietHeader(frame: header.frame) }
             if let scroll = table.enclosingScrollView, scroll.borderType != .noBorder { scroll.borderType = .noBorder }
             fit(table)
+            // The titles get their new place after this.
+            DispatchQueue.main.async { [weak table] in (table?.headerView as? QuietHeader)?.checkPlace() }
         }
 
         private func adopt(_ found: NSTableView?) {

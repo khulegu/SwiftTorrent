@@ -32,7 +32,7 @@ struct qBittorrentSwiftApp: App {
 
         // The first launch: a few questions, before there is a main window.
         Window("Welcome to SwiftTorrent", id: Self.setupWindow) {
-            SetupView(setup: setup).environment(model)
+            SetupView(setup: setup).modifier(Lockable(model: model)).environment(model)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)

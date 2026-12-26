@@ -4,6 +4,20 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Switching to another server while one is still connecting no longer closes the app. A torrent file that is still on its
+  way when you switch reaches its server, or the app tells you that it wasn't added.
+- Torrents you open before the server has answered wait for it, and a line above the list says so. Before, they failed or
+  got the wrong settings. If you switch to another computer or quit before that, the app asks.
+- A double click on a torrent low in the list works again: the details wait for the second click before they open there.
+- With a remote server, a click on a torrent no longer takes it out of the tracker filter, and Remove All Tags really
+  removes all of them.
+- ⌘⌫ in a text field deletes the text before the cursor. Before, it removed the selected torrents.
+- With text in the file filter, Select All and Select None only change the files you see.
+- A search from the RSS or Search page goes to your torrents.
+- Everything goes on while the ⌘K menu is open.
+- While the app is locked, the menu bar can no longer add, change or show torrents.
+- Speed and Share Limits changes every torrent you chose, also one that leaves the filter while the dialog is open.
+- In the poster view, a right click on the status bar no longer selects the poster under it.
 - Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
   Category, Move To, Remove, and a cross to select none.
 - The list and the details go on under the status bar, blurred.

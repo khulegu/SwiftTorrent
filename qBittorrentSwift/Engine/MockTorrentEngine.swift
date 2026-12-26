@@ -78,6 +78,12 @@ final class MockTorrentEngine: TorrentEngine {
         onChange?()
     }
 
+    func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {
+        guard let index = torrents.firstIndex(where: { $0.id == torrentID }) else { return }
+        Self.set(&torrents[index].files, target: fileID, priority)
+        onChange?()
+    }
+
     func setAllFiles(torrentID: Torrent.ID, selected: Bool) {
         guard let index = torrents.firstIndex(where: { $0.id == torrentID }) else { return }
         Self.setAll(&torrents[index].files, selected: selected)
@@ -151,6 +157,16 @@ final class MockTorrentEngine: TorrentEngine {
             if files[i].children != nil {
                 toggle(&files[i].children!, target: target)
             }
+        }
+    }
+
+    private static func set(_ files: inout [TorrentFile], target: TorrentFile.ID, _ priority: FilePriority) {
+        for i in files.indices {
+            if files[i].id == target {
+                files[i].priority = priority
+                files[i].isSelected = priority != .skip
+            }
+            if files[i].children != nil { set(&files[i].children!, target: target, priority) }
         }
     }
 

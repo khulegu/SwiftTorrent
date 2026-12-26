@@ -27,6 +27,7 @@ struct StatusBarView: View {
         .padding(.horizontal, 12)
         .frame(height: 28)
         .background(.regularMaterial)
+        .background(ListCover())
         .overlay(alignment: .top) { Divider() }
     }
 }

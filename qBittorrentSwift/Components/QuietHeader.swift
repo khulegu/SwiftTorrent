@@ -48,6 +48,11 @@ final class QuietHeader: NSTableHeaderView {
         edge = bounds.contains(point) ? columns.first { abs(headerRect(ofColumn: $0).maxX - point.x) <= 5 } : nil
     }
 
+    private var wasUnderToolbar = false
+
+    /// The titles moved, and only then: a banner came between them and the toolbar, for example.
+    func checkPlace() { if isUnderToolbar != wasUnderToolbar { needsDisplay = true } }
+
     private var isUnderToolbar: Bool {
         guard let window, window.toolbar != nil else { return false }
         return abs(convert(bounds, to: nil).maxY - window.contentLayoutRect.maxY) < 2
@@ -61,7 +66,8 @@ final class QuietHeader: NSTableHeaderView {
     override func draw(_ dirtyRect: NSRect) {
         guard let tableView else { return }
         // Under the toolbar its blur is behind the titles. Elsewhere the rows would show through them.
-        if !isUnderToolbar {
+        wasUnderToolbar = isUnderToolbar
+        if !wasUnderToolbar {
             NSColor.controlBackgroundColor.setFill()
             dirtyRect.fill()
         }

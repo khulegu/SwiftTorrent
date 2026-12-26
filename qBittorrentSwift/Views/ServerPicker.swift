@@ -77,7 +77,7 @@ private struct ServerMenuButton: NSViewRepresentable {
         var manage: () -> Void = {}
 
         override func mouseDown(with event: NSEvent) { open() }
-        override func accessibilityPerformPress() -> Bool { DispatchQueue.main.async { self.open() }; return true }
+        override func accessibilityPerformPress() -> Bool { openFromLoop(); return true }
 
         // For those who use the keyboard for all controls.
         override var acceptsFirstResponder: Bool { NSApp.isFullKeyboardAccessEnabled }
@@ -93,13 +93,19 @@ private struct ServerMenuButton: NSViewRepresentable {
                 guard let self, let servers, servers.isSwitching else { return }
                 if let window, window.isVisible {
                     servers.isSwitching = false
-                    if window.attachedSheet == nil { open() }
+                    if window.attachedSheet == nil { openFromLoop() }
                 } else if tries > 0 {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.openSoon(tries: tries - 1) }
                 } else {
                     servers.isSwitching = false
                 }
             }
+        }
+
+        /// Not in a block of the main queue: the queue waits for it until the menu closes, and the speeds
+        /// and progress with it.
+        private func openFromLoop() {
+            RunLoop.main.perform(inModes: [.default]) { [weak self] in MainActor.assumeIsolated { self?.open() } }
         }
 
         private func open() {

@@ -21,18 +21,20 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) {
             Button("Open Torrent File…", systemImage: "doc.badge.plus") { showWindow(); model.chooseTorrentFiles() }
                 .keyboardShortcut("o")
+                .disabled(isLocked)
             Button("Add Torrent Link…", systemImage: "link") { showWindow(); model.addLink() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
+                .disabled(isLocked)
             Divider()
             Button("Create Torrent…", systemImage: "doc.badge.gearshape") { openWindow(id: qBittorrentSwiftApp.creatorWindow) }
                 .keyboardShortcut("n")
             Divider()
             Button("Import from qBittorrent…", systemImage: "square.and.arrow.down.on.square") { showWindow(); model.showsImport = true }
-                .disabled(model.isRemote)
+                .disabled(model.isRemote || isLocked)
             Divider()
             Button("Lock SwiftTorrent", systemImage: "lock") { AppModel.shared.lock() }
                 .keyboardShortcut("l", modifiers: [.command, .control])
-                .disabled(!AppModel.isLockSet || AppModel.shared.isLocked)
+                .disabled(!AppModel.isLockSet || isLocked)
         }
 
         CommandGroup(after: .textEditing) {
@@ -66,19 +68,22 @@ struct AppCommands: Commands {
         }
 
         CommandMenu("Torrent") {
-            TorrentActions(model: model, summary: model.selectionSummary, isMenuBar: true)
-            Divider()
-            Button("Start All", systemImage: "play.circle") { model.startAll() }
-                .keyboardShortcut("r", modifiers: [.command, .option])
-            Button("Stop All", systemImage: "stop.circle") { model.stopAll() }
-                .keyboardShortcut(".", modifiers: [.command, .option])
-            Toggle("Alternative Speed Limits", systemImage: "tortoise", isOn: $model.alternativeSpeedLimits)
-                .keyboardShortcut("l", modifiers: [.command, .option])
-            Toggle("Pause Session", systemImage: "pause.circle", isOn: $model.isSessionPaused).disabled(model.isRemote)
-            Picker("When Downloads Finish", selection: $model.whenDone) {
-                ForEach(WhenDone.allCases) { Text($0.label).tag($0) }
+            Group {
+                TorrentActions(model: model, summary: model.selectionSummary, isMenuBar: true)
+                Divider()
+                Button("Start All", systemImage: "play.circle") { model.startAll() }
+                    .keyboardShortcut("r", modifiers: [.command, .option])
+                Button("Stop All", systemImage: "stop.circle") { model.stopAll() }
+                    .keyboardShortcut(".", modifiers: [.command, .option])
+                Toggle("Alternative Speed Limits", systemImage: "tortoise", isOn: $model.alternativeSpeedLimits)
+                    .keyboardShortcut("l", modifiers: [.command, .option])
+                Toggle("Pause Session", systemImage: "pause.circle", isOn: $model.isSessionPaused).disabled(model.isRemote)
+                Picker("When Downloads Finish", selection: $model.whenDone) {
+                    ForEach(WhenDone.allCases) { Text($0.label).tag($0) }
+                }
+                .disabled(model.isRemote)
             }
-            .disabled(model.isRemote)
+            .disabled(isLocked)
         }
 
         CommandGroup(replacing: .help) {
@@ -86,12 +91,16 @@ struct AppCommands: Commands {
                 Setup.shared.startAgain()
                 openWindow(id: qBittorrentSwiftApp.setupWindow)
             }
+            .disabled(isLocked)
             Divider()
             Button("Licenses", systemImage: "doc.text") { openWindow(id: qBittorrentSwiftApp.licensesWindow) }
         }
 
-        CommandMenu("Server") { ServerChoices(servers: servers) }
+        CommandMenu("Server") { ServerChoices(servers: servers).disabled(isLocked) }
     }
+
+    /// Of this Mac's model, also when a server's torrents are shown.
+    private var isLocked: Bool { AppModel.shared.isLocked }
 
     private func showWindow() { Setup.shared.finish(); openWindow(id: qBittorrentSwiftApp.mainWindow) }
 }

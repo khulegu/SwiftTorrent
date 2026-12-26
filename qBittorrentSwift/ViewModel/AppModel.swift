@@ -109,12 +109,22 @@ final class AppModel {
     @ObservationIgnored private var detailsShown: Torrent.ID?
     @ObservationIgnored private var isLoadingDetails = false
     @ObservationIgnored private var openedTogether: [URL] = []
+    /// Opened before the server had answered: what came together stays together.
+    private var waitingForServer: [[URL]] = []
+    var waitingCount: Int { waitingForServer.joined().count }
+    /// What is still being fetched for these torrents, like a torrent file from a web address.
+    @ObservationIgnored private var fetches: [UUID: Task<Void, Never>] = [:]
+    /// The window went to another computer's torrents, for good: coming back makes a new model.
+    @ObservationIgnored private var hasLeft = false
     var sidebar = SidebarState() {
         didSet { listChanged() }
     }
 
     var searchText = "" {
-        didSet { listChanged() }
+        didSet {
+            // The search is for torrents, so it goes from the Search and RSS pages to them.
+            if !searchText.isEmpty, searchText != oldValue, sidebar.page != nil { sidebar.showAll() } else { listChanged() }
+        }
     }
     var isSearching = false
     var fileFilterText = ""
@@ -201,7 +211,15 @@ final class AppModel {
 
     // Dialogs. A duplicate is asked about before the next torrent in the queue is shown.
     var prompt: TorrentPrompt?
-    var message: AppMessage?
+    /// One after the other: news doesn't take the place of an older message. nil closes the one on screen.
+    var message: AppMessage? {
+        get { messages.first }
+        set {
+            guard let new = newValue else { if !messages.isEmpty { messages.removeFirst() }; return }
+            if !messages.contains(where: { ($0.title, $0.item, $0.text) == (new.title, new.item, new.text) }) { messages.append(new) }
+        }
+    }
+    private var messages: [AppMessage] = []
     var showsImport = false
     var showsLinks = false
     private(set) var addQueue: [AddRequest] = []
@@ -358,7 +376,8 @@ final class AppModel {
         if folders != categoryFolders { categoryFolders = folders }
         if let slowUntil, slowUntil <= .now { alternativeSpeedLimits = false }
         applyAltSpeedSchedule()
-        runPendingActions(isNewSecond: isNewSecond)
+        // They would see the torrents as they were. What waits for them waits a little longer.
+        if !QuietHeader.isHeld { runPendingActions(isNewSecond: isNewSecond) }
         system.update(torrents: torrents, stats: stats)
         if updates % 10 == 0 { updateFreeDiskSpace() }
         if updates % 5 == 0 { SpotlightIndex.shared.update(torrents) }
@@ -385,6 +404,11 @@ final class AppModel {
             case .connecting: break
             }
             connection = remote.status
+            if connection == .connected, !waitingForServer.isEmpty {
+                let groups = waitingForServer
+                waitingForServer = []
+                groups.forEach { open($0) }
+            }
         }
         if alternativeSpeedLimits != remote.usesAlternativeLimits { alternativeSpeedLimits = remote.usesAlternativeLimits }
         if freeDiskSpace != remote.freeSpace { freeDiskSpace = remote.freeSpace }
@@ -435,17 +459,20 @@ final class AppModel {
     private func loadDetails() {
         guard let id = detailsShown else { return }
         // A server can be slow, so there the next torrent stops the one before.
-        if isRemote { return engine.loadDetails(id) { [weak self] in self?.showTorrents() } }
+        if isRemote { return engine.loadDetails(id) { [weak self] in self?.showDetails() } }
         // Here one at a time, for who runs through the list with the arrow keys.
         guard !isLoadingDetails else { return }
         isLoadingDetails = true
         engine.loadDetails(id) { [weak self] in
             guard let self else { return }
             isLoadingDetails = false
-            showTorrents()
+            showDetails()
             if detailsShown != id { loadDetails() }
         }
     }
+
+    /// Not while a column is dragged, see `QuietHeader.isHeld`. The next poll brings them then.
+    private func showDetails() { if !QuietHeader.isHeld { showTorrents() } }
 
     /// Like qBittorrent, the scheduler acts when a period begins or ends. Between those times
     /// the turtle button still works by hand.
@@ -513,6 +540,9 @@ final class AppModel {
 
     /// Also on the row that was selected already.
     func torrentClicked() { if closedDetails { closedDetails = false } }
+
+    /// In the order of the list, also when the sidebar or the search hides them.
+    func torrents(_ ids: Set<Torrent.ID>) -> [Torrent] { torrents.isEmpty ? [] : sortedTorrents.filter { ids.contains($0.id) } }
 
     /// The torrents whose rows are there, from top to bottom. The posters have no groups.
     private var listedTorrents: [Torrent] { showsGroups ? open(torrentGroups) : filteredTorrents }
@@ -601,9 +631,9 @@ final class AppModel {
         engine.setAllFiles(torrentID: id, selected: selected)
     }
 
-    func setFilePriority(_ fileID: TorrentFile.ID, _ priority: FilePriority) {
+    func setFilePriority(_ fileIDs: [TorrentFile.ID], _ priority: FilePriority) {
         guard let id = selectedTorrent?.id else { return }
-        engine.setFilePriority(torrentID: id, fileID: fileID, priority: priority)
+        engine.setFilePriority(torrentID: id, fileIDs: fileIDs, priority: priority)
     }
 
     func renameFile(_ fileID: TorrentFile.ID, newName: String) {
@@ -627,6 +657,12 @@ final class AppModel {
         let usable = urls.filter { url in
             url.isFileURL ? url.pathExtension.lowercased() == "torrent"
                 : ["magnet", "http", "https"].contains(url.scheme?.lowercased() ?? "")
+        }
+        // Before it has answered, the server's own defaults aren't known.
+        if let remote, !hasLeft, connection == .connecting || connection != .connected && !remote.knowsDefaults {
+            let new = usable.filter { url in !waitingForServer.joined().contains(url) }
+            if !new.isEmpty { waitingForServer.append(new) }
+            return !usable.isEmpty
         }
         // Several at once are added with the defaults instead of a dialog for each.
         let askFirst = usable.count == 1 && TorrentSettings.showAddDialog
@@ -663,6 +699,13 @@ final class AppModel {
         guard let inspection = checked(source, isFile: isFile) else { return }
         if let options {
             add(source, isFile: isFile, options: options, inspection)
+        } else if hasLeft, let shown = Servers.shared.current.remote, shown.server.id == remote?.server.id {
+            // The server was only edited, or chosen again.
+            Servers.shared.current.open([isFile ? URL(fileURLWithPath: source) : URL(string: source)].compactMap { $0 })
+        } else if hasLeft {
+            // The dialog belongs to a window that is gone, and the one on screen has other torrents.
+            tell(AppMessage(title: "The torrent wasn\u{2019}t added", item: inspection.name,
+                text: "The window went to other torrents before the file was here. Go back to \(remote?.server.displayName ?? "This Mac") and add it again."))
         } else {
             addQueue.append(isFile ? AddRequest(filePath: source) : AddRequest(magnet: source))
         }
@@ -762,9 +805,9 @@ final class AppModel {
     /// already in the list (says so, and offers to add new trackers).
     private func checked(_ source: String, isFile: Bool) -> AddInspection? {
         guard let inspection = inspect(source, isFile: isFile) else {
-            message = isFile
+            tell(isFile
                 ? AppMessage(title: "This isn\u{2019}t a torrent file", item: (source as NSString).lastPathComponent, text: "It is empty or damaged. Download it again and add it once more.")
-                : AppMessage(title: "This isn\u{2019}t a magnet link", text: "A part of it is missing. Copy the whole link and add it once more.")
+                : AppMessage(title: "This isn\u{2019}t a magnet link", text: "A part of it is missing. Copy the whole link and add it once more."))
             return nil
         }
         if let existing = inspection.existingID {
@@ -773,8 +816,8 @@ final class AppModel {
             let choice = TorrentSettings.number("mergeTrackers", 0)
             if choice == 1 {
                 if !torrent.isPrivate { engine.mergeTrackers(existing, trackers: inspection.trackers) }
-            } else if choice == 2 {
-                message = AppMessage(title: "This torrent is already in the list", item: torrent.name, text: "Nothing was changed.")
+            } else if choice == 2 || hasLeft {
+                tell(AppMessage(title: "This torrent is already in the list", item: torrent.name, text: "Nothing was changed."))
             } else {
                 var found = alreadyInList ?? AlreadyInList()
                 found.add(torrent, trackers: inspection.trackers)
@@ -793,7 +836,7 @@ final class AppModel {
     /// Fetches a .torrent file from the web, then carries on as if it had been opened from disk.
     private func download(_ address: String, options: AddOptions?) {
         guard let url = URL(string: address) else { message = AppMessage(title: "This isn\u{2019}t an address", item: address, text: "Copy the whole address and add it once more."); return }
-        Task {
+        fetch { [self] in
             do {
                 let (data, response) = try await ProxyConfiguration.session(for: \.forGeneral).data(from: url)
                 if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -812,9 +855,53 @@ final class AppModel {
         }
     }
 
+    /// Work that ends with a torrent to add. A server's connection stays open for it, see `leave()`.
+    func fetch(_ work: @escaping @MainActor () async -> Void) {
+        let id = UUID()
+        fetches[id] = Task { @MainActor in
+            await work()
+            fetches[id] = nil
+        }
+    }
+
+    /// Late news of a server that the window has left goes to the window as it is now.
+    func tell(_ news: AppMessage) { if hasLeft { Servers.shared.current.message = news } else { message = news } }
+
+    /// The window goes to another computer's torrents. What was asked for still reaches the server.
+    /// - Returns: what was opened but never got to the server.
+    func leave() -> [[URL]] {
+        finishRemoval()
+        guard let remote else { return [] }
+        let asked = addQueue.compactMap { request in request.filePath.map { [URL(fileURLWithPath: $0)] } ?? URL(string: request.magnet).map { [$0] } }
+        let left = (waitingForServer + [openedTogether] + asked).filter { !$0.isEmpty }
+        waitingForServer = []
+        openedTogether = []
+        addQueue = []
+        hasLeft = true
+        remote.stop { [self] in while let next = fetches.values.first { await next.value } }
+        let name = remote.server.displayName
+        remote.onFailure = { [self] text, _ in
+            MainActor.assumeIsolated {
+                logStore.add("\(name): \(text)", .warning)
+                tell(AppMessage(title: "That didn\u{2019}t work on \(name)", text: text))
+            }
+        }
+        return left
+    }
+
+    /// These were meant for another computer, so nothing is added here without a yes.
+    func offer(_ groups: [[URL]], meantFor name: String) {
+        let urls = Array(groups.joined())
+        guard let first = urls.first else { return }
+        let title = first.isFileURL ? first.lastPathComponent : inspect(first.absoluteString, isFile: false)?.name ?? first.absoluteString
+        message = AppMessage(title: urls.count == 1 ? "The torrent wasn\u{2019}t added" : "\(urls.count) torrents weren\u{2019}t added", item: urls.count == 1 ? title : "",
+                             text: "\u{201C}\(name)\u{201D} didn\u{2019}t get \(urls.count == 1 ? "it" : "them") before you switched to \u{201C}\(remote?.server.displayName ?? "This Mac")\u{201D}.",
+                             action: .init(label: "Add Here") { [weak self] in groups.forEach { self?.open($0) } })
+    }
+
     private func downloadFailed(_ address: String, _ options: AddOptions?, _ reason: String) {
-        message = AppMessage(title: "The torrent file couldn\u{2019}t be downloaded", item: address, text: reason,
-                             action: .init(label: "Try Again") { [weak self] in self?.download(address, options: options) })
+        tell(AppMessage(title: "The torrent file couldn\u{2019}t be downloaded", item: address, text: reason,
+                        action: hasLeft ? nil : .init(label: "Try Again") { [weak self] in self?.download(address, options: options) }))
     }
 
     // MARK: - Importing from qBittorrent
@@ -977,6 +1064,8 @@ final class AppModel {
             engine.setTags(torrent.id, tags: tags.sorted())
         }
     }
+
+    func removeAllTags(from ids: Set<Torrent.ID>) { ids.forEach { engine.setTags($0, tags: []) } }
 
     // MARK: - Groups in the sidebar
 

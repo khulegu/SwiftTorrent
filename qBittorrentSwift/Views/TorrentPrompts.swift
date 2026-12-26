@@ -32,7 +32,7 @@ struct TorrentPrompts: ViewModifier {
                 }
             }
             .sheet(isPresented: isPresented { if case .limits = $0 { true } else { false } }) {
-                if case .limits(let ids) = model.prompt { TorrentLimitsSheet(torrents: model.filteredTorrents.filter { ids.contains($0.id) }) }
+                if case .limits(let ids) = model.prompt { TorrentLimitsSheet(torrents: model.torrents(ids)) }
             }
             .sheet(isPresented: isPresented { if case .editTrackers = $0 { true } else { false } }) {
                 if case .editTrackers(let id) = model.prompt { TrackersSheet(id: id) }

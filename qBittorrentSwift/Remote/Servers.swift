@@ -33,13 +33,14 @@ final class Servers {
 
     /// nil shows this Mac.
     func show(_ server: RemoteServer?) {
-        current.finishRemoval()
-        current.remote?.stop()
+        let before = current.remote?.server, left = current.leave()
         if let server {
             current = AppModel(remote: RemoteEngine(server: server, secret: Keychain.password(server.keychainItem) ?? "", parser: local.engine), local: local)
         } else {
             current = local
         }
+        // The same server again is one that was edited.
+        if let before, before.id == server?.id { left.forEach { current.open($0) } } else { current.offer(left, meantFor: before?.displayName ?? "") }
         UserDefaults.standard.set(server?.id.uuidString ?? "", forKey: Self.currentKey)
     }
 

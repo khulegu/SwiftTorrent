@@ -14,8 +14,8 @@ struct ContentTabView: View {
 
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                Button("Select All") { model.setAllFiles(selected: true) }
-                Button("Select None") { model.setAllFiles(selected: false) }
+                Button("Select All") { selectFiles(true) }
+                Button("Select None") { selectFiles(false) }
                 Spacer()
                 TextField("Filter Files", text: $model.fileFilterText)
                     .textFieldStyle(.roundedBorder)
@@ -113,7 +113,15 @@ struct ContentTabView: View {
     }
 
     private func setPriority(_ ids: Set<TorrentFile.ID>, _ priority: FilePriority) {
-        for id in ids { model.setFilePriority(id, priority) }
+        model.setFilePriority(Array(ids), priority)
+    }
+
+    /// Only what the filter shows.
+    private func selectFiles(_ isSelected: Bool) {
+        if model.fileFilterText.isEmpty { return model.setAllFiles(selected: isSelected) }
+        // Not the folders: they also have the files that are hidden.
+        func single(_ files: [TorrentFile]) -> [TorrentFile.ID] { files.flatMap { $0.children.map(single) ?? [$0.id] } }
+        model.setFilePriority(single(files), isSelected ? .normal : .skip)
     }
 
     /// The first third of the files comes first, then the second, then the rest.
@@ -121,7 +129,7 @@ struct ContentTabView: View {
         func flat(_ files: [TorrentFile]) -> [TorrentFile] { files.flatMap { [$0] + flat($0.children ?? []) } }
         let ordered = flat(files).filter { ids.contains($0.id) && !$0.isDirectory }
         let third = max(1, Int((Double(ordered.count) / 3).rounded(.up)))
-        for (index, file) in ordered.enumerated() { model.setFilePriority(file.id, [.maximal, .high, .normal][min(2, index / third)]) }
+        for (index, file) in ordered.enumerated() { model.setFilePriority([file.id], [.maximal, .high, .normal][min(2, index / third)]) }
     }
 
     private func preview(_ file: TorrentFile) -> Bool {

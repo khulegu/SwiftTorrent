@@ -17,7 +17,12 @@ struct BottomPane<Main: View, Pane: View>: View {
     static var lowest: Double { 220 }
     private static var lowestMain: Double { 160 }
 
-    private var isShown: Bool { isOpen && hasContent }
+    /// `isWanted`, a moment later when a click would open the pane right under the pointer.
+    @State private var isShown = false
+    @State private var opening: Task<Void, Never>?
+    @State private var area = PaneArea.Box()
+
+    private var isWanted: Bool { isOpen && hasContent }
 
     var body: some View {
         GeometryReader { geometry in
@@ -37,13 +42,32 @@ struct BottomPane<Main: View, Pane: View>: View {
                     .zIndex(1)
                 if isShown { pane.frame(height: height) }
             }
+            .background(PaneArea(box: area))
+            .onChange(of: isWanted, initial: true) { _, isWanted in show(isWanted, height: height) }
         }
         .frame(minHeight: Self.lowestMain + (isShown ? Self.lowest + 1 : 0))
     }
 
+    /// The second click of a double click belongs to the row that got the first one, and not to the details.
+    private func show(_ isWanted: Bool, height: Double) {
+        opening?.cancel()
+        opening = nil
+        guard isWanted, draggedHeight == nil, area.wasClicked(below: height) else { isShown = isWanted; return }
+        opening = Task {
+            try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+            // Or the row is being dragged.
+            while !Task.isCancelled, NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            if !Task.isCancelled { isShown = true }
+        }
+    }
+
     private func move(to height: Double) {
         let opens = height >= Self.lowest / 2
-        if opens { draggedHeight = height }
+        if opens {
+            draggedHeight = height
+            opening?.cancel()
+            isShown = hasContent
+        }
         if opens != isOpen { isOpen = opens }
     }
 
@@ -52,6 +76,52 @@ struct BottomPane<Main: View, Pane: View>: View {
         if isOpen, let draggedHeight { storedHeight = max(draggedHeight, Self.lowest) }
         draggedHeight = nil
     }
+}
+
+/// Knows whether the click that opens the pane was where the pane comes.
+private struct PaneArea: NSViewRepresentable {
+    @MainActor
+    final class Box {
+        fileprivate weak var view: Place?
+
+        /// Only as long as a second click can still make it a double click.
+        func wasClicked(below height: Double) -> Bool {
+            guard let view, let click = view.click, ProcessInfo.processInfo.systemUptime - click.time < NSEvent.doubleClickInterval else { return false }
+            let place = view.convert(click.place, from: nil)
+            return view.bounds.contains(place) && (view.isFlipped ? view.bounds.maxY - place.y : place.y) <= height + 5
+        }
+    }
+
+    /// Notes the clicks itself: when the pane opens, the current event can already be a newer one.
+    fileprivate final class Place: NSView {
+        private(set) var click: (place: NSPoint, time: TimeInterval)?
+        private var monitor: Any?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            monitor.map(NSEvent.removeMonitor)
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .keyDown]) { [weak self] event in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.click = event.type == .leftMouseDown && event.window === self.window ? (event.locationInWindow, event.timestamp) : nil
+                }
+                return event
+            }
+        }
+    }
+
+    let box: Box
+
+    func makeNSView(context: Context) -> NSView {
+        let view = Place()
+        box.view = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
 }
 
 /// Wider than the line, so that it is easy to grab.
