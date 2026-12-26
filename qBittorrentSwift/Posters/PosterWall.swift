@@ -157,9 +157,11 @@ private final class WallPointer {
     func start(_ select: @escaping (Torrent.ID?) -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-            if let self, event.type == .rightMouseDown || event.modifierFlags.contains(.control), event.window?.attachedSheet == nil {
-                let under = self.markers(at: event.locationInWindow, in: event.window)
-                if !under.isEmpty, !ListCover.isAt(event.locationInWindow, in: event.window) { select(under.lazy.compactMap(\.id).first) }
+            if let self, event.type == .rightMouseDown || event.modifierFlags.contains(.control), let window = event.window, window.attachedSheet == nil,
+               // The posters go on under the toolbar.
+               event.locationInWindow.y < window.contentLayoutRect.maxY {
+                let under = self.markers(at: event.locationInWindow, in: window)
+                if !under.isEmpty, !ListCover.isAt(event.locationInWindow, in: window) { select(under.lazy.compactMap(\.id).first) }
             }
             return event
         }
@@ -323,6 +325,7 @@ private struct PostersOffBar: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .background(.bar)
+        .background(ListCover())
         .overlay(alignment: .bottom) { Divider() }
     }
 }

@@ -48,7 +48,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// What a session event is about, so the app can act on it. All of them end up in the log.
 typedef NS_ENUM(NSInteger, LTEventKind) {
-    LTEventLog, LTEventAdded, LTEventAddFailed, LTEventMetadata, LTEventChecked, LTEventFinished, LTEventMoved, LTEventError, LTEventFilesLeft, LTEventPeerBlocked, LTEventExternalAddress
+    LTEventLog, LTEventAdded, LTEventAddFailed, LTEventMetadata, LTEventChecked, LTEventFinished, LTEventMoved, LTEventError, LTEventFilesLeft, LTEventPeerBlocked, LTEventExternalAddress, LTEventMoveFailed
 };
 typedef NS_ENUM(NSInteger, LTLogLevel) { LTLogNormal, LTLogInfo, LTLogWarning, LTLogCritical };
 
@@ -239,7 +239,8 @@ typedef NS_ENUM(NSInteger, LTRemovedFiles) { LTRemovedFilesKeep, LTRemovedFilesT
 
 // Importing from qBittorrent. Reading needs no session and never writes to the files.
 + (nullable LTQBittorrentEntry *)readQBittorrentResume:(NSString *)resumePath metadata:(nullable NSString *)torrentPath;
-- (BOOL)importQBittorrentResume:(NSString *)resumePath metadata:(nullable NSString *)torrentPath stopped:(BOOL)stopped;
+/// Returns the info-hash that the torrent goes by here, nil when it isn't added.
+- (nullable NSString *)importQBittorrentResume:(NSString *)resumePath metadata:(nullable NSString *)torrentPath stopped:(BOOL)stopped;
 
 // Duplicate handling: inspect a source without adding, then merge its trackers in.
 - (LTSourceInfo *)parseSource:(NSString *)source isFile:(BOOL)isFile;

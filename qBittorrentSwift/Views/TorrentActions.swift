@@ -108,7 +108,7 @@ struct TorrentActions: View {
             Divider()
             Button("Add Tag…") { model.ask(.addTag(to: ids)) }
             if !summary.tags.isEmpty {
-                Button("Remove All Tags") { model.tagNames.forEach { model.toggleTag($0, on: ids, enabled: false) } }
+                Button("Remove All Tags") { model.removeAllTags(from: ids) }
             }
         }
     }
@@ -150,9 +150,23 @@ struct TorrentActions: View {
 
     private var remove: some View {
         Button(ids.count > 1 ? "Remove \(ids.count) Torrents…" : "Remove…", systemImage: "trash", role: .destructive) {
-            model.requestRemoval(ids)
+            if !isMenuBar || !Self.keyWasForText() { model.requestRemoval(ids) }
         }
         .keyboardShortcut(shortcut(.delete))
+    }
+
+    /// The menu bar gets ⌘⌫ before a text field does, and there it deletes the text before the cursor.
+    /// In other windows and dialogs without a text field it does nothing.
+    private static func keyWasForText() -> Bool {
+        // Not Return on the command in the open menu, which is a key too.
+        guard let event = NSApp.currentEvent, event.type == .keyDown, event.keyCode == 51, event.modifierFlags.contains(.command) else { return false }
+        // The list isn't on screen, so nobody sees what is selected there.
+        guard let window = NSApp.keyWindow else { return true }
+        if let text = window.firstResponder as? NSTextView, text.isEditable {
+            text.deleteToBeginningOfLine(nil)
+            return true
+        }
+        return window.identifier?.rawValue != qBittorrentSwiftApp.mainWindow
     }
 
     // MARK: Sometimes
@@ -183,9 +197,9 @@ struct TorrentActions: View {
             Divider()
             Text("Find Peers With")
             Group {
-                discovery("DHT", \.usesDHT) { ($0, summary.usesPeX, summary.usesLSD) }
-                discovery("Peer Exchange", \.usesPeX) { (summary.usesDHT, $0, summary.usesLSD) }
-                discovery("Local Peer Discovery", \.usesLSD) { (summary.usesDHT, summary.usesPeX, $0) }
+                discovery("DHT", \.usesDHT, \.usesDHT)
+                discovery("Peer Exchange", \.usesPeX, \.usesPeX)
+                discovery("Local Peer Discovery", \.usesLSD, \.usesLSD)
             }
             .disabled(!canChooseDiscovery)
         }
@@ -214,10 +228,13 @@ struct TorrentActions: View {
 
     // MARK: Helpers
 
-    private func discovery(_ title: String, _ state: KeyPath<SelectionSummary, Bool>, _ change: @escaping (Bool) -> (Bool, Bool, Bool)) -> some View {
+    private func discovery(_ title: String, _ state: KeyPath<SelectionSummary, Bool>, _ own: WritableKeyPath<Torrent, Bool>) -> some View {
         Toggle(title, isOn: Binding(get: { summary[keyPath: state] }, set: { on in
-            let (dht, pex, lsd) = change(on)
-            ids.forEach { model.engine.setDiscovery($0, dht: dht, pex: pex, lsd: lsd) }
+            // The other two stay as each torrent has them.
+            for var torrent in model.torrents where ids.contains(torrent.id) {
+                torrent[keyPath: own] = on
+                model.engine.setDiscovery(torrent.id, dht: torrent.usesDHT, pex: torrent.usesPeX, lsd: torrent.usesLSD)
+            }
         }))
     }
 

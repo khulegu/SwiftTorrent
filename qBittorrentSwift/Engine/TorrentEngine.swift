@@ -95,7 +95,7 @@ enum RemovedFiles { case keep, trash, erase }
 
 /// Something that happened in the session. All of them are written in the log.
 struct EngineEvent {
-    enum Kind { case log, added, addFailed, metadata, checked, finished, moved, error, filesLeft, peerBlocked, externalAddress }
+    enum Kind { case log, added, addFailed, metadata, checked, finished, moved, moveFailed, error, filesLeft, peerBlocked, externalAddress }
     var kind: Kind
     var level: LogEntry.Level
     var hash: String?
@@ -292,6 +292,7 @@ protocol TorrentEngine: AnyObject {
     func toggleFileSelection(torrentID: Torrent.ID, fileID: TorrentFile.ID)
     func setAllFiles(torrentID: Torrent.ID, selected: Bool)
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority)
+    func setFilePriority(torrentID: Torrent.ID, fileIDs: [TorrentFile.ID], priority: FilePriority)
     func renameFile(torrentID: Torrent.ID, fileID: TorrentFile.ID, newName: String)
 
     // Management — defaulted below.
@@ -441,6 +442,9 @@ extension TorrentEngine {
     func queueMove(_ id: Torrent.ID, _ move: QueueMove) {}
     func importTorrents(_ torrents: [QBittorrentLibrary.Entry], categories: [String: String], tags: [String], startRunning: Bool) {}
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {}
+    func setFilePriority(torrentID: Torrent.ID, fileIDs: [TorrentFile.ID], priority: FilePriority) {
+        fileIDs.forEach { setFilePriority(torrentID: torrentID, fileID: $0, priority: priority) }
+    }
     func renameFile(torrentID: Torrent.ID, fileID: TorrentFile.ID, newName: String) {}
 }
 

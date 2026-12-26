@@ -4,6 +4,44 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- After you remove a torrent, its files go to the Trash at once. Before, that could take ten seconds, and adding a torrent
+  in that time stopped the whole app for three.
+- Adding a torrent again right after you removed it can no longer put its new files in the Trash.
+- Magnet links of the newer kind (v2) work in the Add dialog, and such a torrent keeps its category, tags and folder when
+  its file list arrives.
+- A second magnet for the same torrent brings its own trackers. The options of a magnet you removed are no longer used
+  when you add it again.
+- "First and last pieces first" stays on when you change the priority of a file.
+- Addresses that an eMule list (.dat) allows are no longer blocked.
+- With "Remove" at a share limit, the notification and your program run first. With "Remove with files", the files stay
+  until your program has ended.
+- RSS: several articles are added together instead of with a dialog for each, an article that is in two feeds is only
+  added once, and a new feed no longer goes into a folder you removed.
+- You can undo a removal on the Search and RSS pages too.
+- A torrent you choose in the menu bar is always shown, also when the search field has text or another page is open.
+- "Find Peers With" for several torrents changes only the switch you click.
+- A click behind an open dialog no longer changes which torrents are selected.
+- With a remote server, the list is right again after a command that failed.
+- Renaming the files of a torrent can no longer close the app.
+- A finished download always gets to its folder. When it can't be moved, because the disk isn't connected or is full, the
+  app tells you, keeps the files where they are, and tries again by itself, also after a restart. Before, it stayed in
+  the folder for incomplete torrents for good.
+- "First and last pieces first" also works for a magnet link right away, and a magnet's name is only used to look for a
+  poster once the app knows that the torrent isn't private.
+- Switching to another server while one is still connecting no longer closes the app. A torrent file that is still on its
+  way when you switch reaches its server, or the app tells you that it wasn't added.
+- Torrents you open before the server has answered wait for it, and a line above the list says so. Before, they failed or
+  got the wrong settings. If you switch to another computer or quit before that, the app asks.
+- A double click on a torrent low in the list works again: the details wait for the second click before they open there.
+- With a remote server, a click on a torrent no longer takes it out of the tracker filter, and Remove All Tags really
+  removes all of them.
+- ⌘⌫ in a text field deletes the text before the cursor. Before, it removed the selected torrents.
+- With text in the file filter, Select All and Select None only change the files you see.
+- A search from the RSS or Search page goes to your torrents.
+- Everything goes on while the ⌘K menu is open.
+- While the app is locked, the menu bar can no longer add, change or show torrents.
+- Speed and Share Limits changes every torrent you chose, also one that leaves the filter while the dialog is open.
+- In the poster view, a right click on the status bar no longer selects the poster under it.
 - Select two or more torrents and a glass bar comes at the bottom of the list: how many and how big they are, Start, Stop,
   Category, Move To, Remove, and a cross to select none.
 - The list and the details go on under the status bar, blurred.

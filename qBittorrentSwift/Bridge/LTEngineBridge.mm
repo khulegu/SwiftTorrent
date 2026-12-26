@@ -217,18 +217,25 @@ int stateCodeFor(lt::torrent_status const &st) {
 namespace {
 /// The common top-level directory shared by every file, or "" when there isn't one (a
 /// single-file torrent, or files already at the torrent root). Drives content layout.
-std::string rootFolder(lt::file_storage const &fs) {
-    if (fs.num_files() == 0) return "";
-    std::string first = fs.file_path(lt::file_index_t(0));
+std::string rootFolder(std::vector<std::string> const &paths) {
+    if (paths.empty()) return "";
+    std::string const &first = paths.front();
     auto slash = first.find('/');
     if (slash == std::string::npos) return "";
     std::string root = first.substr(0, slash);
-    for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
-        std::string p = fs.file_path(i);
+    for (std::string const &p : paths) {
         if (p.size() <= root.size() || p.compare(0, root.size(), root) != 0 || p[root.size()] != '/')
             return "";
     }
     return root;
+}
+
+/// Only for a torrent_info that no session has.
+std::vector<std::string> filePaths(lt::file_storage const &fs) {
+    std::vector<std::string> paths;
+    paths.reserve(fs.num_files());
+    for (lt::file_index_t i(0); i < fs.end_file(); ++i) paths.push_back(fs.file_path(i));
+    return paths;
 }
 }  // namespace
 
@@ -270,12 +277,7 @@ bool readQBittorrentParams(NSData *resume, NSString *torrentPath, lt::add_torren
 }  // namespace
 
 NSString *LTString(std::string const &s) { return str(s); }
-NSString *LTHashString(lt::info_hash_t const &ih) { return hashString(ih); }
 void LTLogException(SEL sel) { logBridgeException(sel); }
-
-static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index) {
-    return std::string(hashString(h.info_hashes()).UTF8String) + "/" + std::to_string(static_cast<int>(index));
-}
 
 @implementation LTEngineBridge
 
@@ -343,6 +345,8 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     try {
         NSString *dir = str(_resumeDir);
         NSArray<NSString *> *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil];
+        std::vector<std::pair<std::string, lt::add_torrent_params>> saved;   // by the name of the file, which is the key
+        std::set<std::string> underV1;   // the shortened v2 hashes of hybrid torrents that go by their v1 hash
         for (NSString *file in files) {
             if (![file.pathExtension isEqualToString:@"fastresume"]) continue;
             NSData *data = [NSData dataWithContentsOfFile:[dir stringByAppendingPathComponent:file]];
@@ -352,10 +356,26 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
                 lt::read_resume_data(lt::span<char const>(static_cast<char const *>(data.bytes), (long)data.length), ec);
             if (ec) continue;
             if (!params.info_hashes.has_v1() && !params.info_hashes.has_v2() && params.ti) params.info_hashes = params.ti->info_hashes();
-            _restored.insert(std::string(hashString(params.info_hashes).UTF8String));
+            NSString *name = file.stringByDeletingPathExtension;
+            if (params.info_hashes.has_v1() && params.info_hashes.has_v2() && [name isEqualToString:hashString(params.info_hashes)]) {
+                underV1.insert(std::string(legacyHashString(params.info_hashes).UTF8String));
+            }
+            saved.emplace_back(std::string(name.UTF8String), std::move(params));
+        }
+        for (auto &[name, params] : saved) {
+            // Earlier versions left the file from before the file list came next to the one after it.
+            if (underV1.count(name)) continue;
+            std::string const legacy(legacyHashString(params.info_hashes).UTF8String);
+            bool const isMagnet = !params.ti && name.size() == 40 && params.info_hashes.has_v1() != params.info_hashes.has_v2();
+            if (isMagnet || (params.info_hashes.has_v2() && name == legacy)) {
+                std::lock_guard<std::mutex> guard(_keyLock);
+                _keys[name] = name;
+                _keys[std::string(hashString(params.info_hashes).UTF8String)] = name;
+            }
+            _restored.insert(std::string([self keyOf:params.info_hashes].UTF8String));
             if (params.flags & lt::torrent_flags::upload_mode) {
                 // Still waiting for its file list, to stop there. Or a full disk last time: try again.
-                if (!params.ti) _stopOnMetadata.insert(std::string(hashString(params.info_hashes).UTF8String));
+                if (!params.ti) _stopOnMetadata.insert(std::string([self keyOf:params.info_hashes].UTF8String));
                 else params.flags &= ~lt::torrent_flags::upload_mode;
             }
             _session->async_add_torrent(std::move(params));
@@ -363,6 +383,43 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     } catch (...) {
         logBridgeException(_cmd);
     }
+}
+
+- (NSString *)keyOf:(lt::info_hash_t const &)hashes {
+    NSString *own = hashString(hashes);
+    std::lock_guard<std::mutex> guard(_keyLock);
+    if (_keys.empty()) return own;
+    if (auto const it = _keys.find(std::string(own.UTF8String)); it != _keys.end()) return str(it->second);
+    if (!hashes.has_v1() || !hashes.has_v2()) return own;
+    auto const it = _keys.find(std::string(legacyHashString(hashes).UTF8String));
+    if (it == _keys.end()) return own;
+    std::string const key = it->second;
+    _keys[std::string(own.UTF8String)] = key;
+    return str(key);
+}
+
+- (NSString *)keyOfNew:(lt::info_hash_t const &)hashes adding:(BOOL)adding {
+    if (hashes.has_v1() == hashes.has_v2()) return [self keyOf:hashes];
+    // Only the session knows whether this is one of the two hashes of a torrent that is there. As a v1
+    // hash it can also be a shortened v2 one, which is what qBittorrent calls the torrent ID.
+    lt::torrent_handle const known = _session ? _session->find_torrent(hashes.has_v1() ? hashes.v1 : hashes.get_best()) : lt::torrent_handle();
+    if (known.is_valid()) return [self keyOf:known.info_hashes()];
+    NSString *key = [self keyOf:hashes];
+    if (adding) [self remember:key of:hashes];
+    return key;
+}
+
+- (void)remember:(NSString *)key of:(lt::info_hash_t const &)hashes {
+    std::lock_guard<std::mutex> guard(_keyLock);
+    _keys.emplace(std::string(hashString(hashes).UTF8String), std::string(key.UTF8String));
+}
+
+/// For a torrent that goes away: added again by its other hash, it goes by that one.
+- (void)forgetKeyOf:(lt::info_hash_t const &)hashes {
+    if (!hashes.has_v1()) return;
+    std::lock_guard<std::mutex> guard(_keyLock);
+    auto const it = _keys.find(std::string(hashString(hashes).UTF8String));
+    if (it != _keys.end() && it->second == it->first) _keys.erase(it);
 }
 
 - (lt::torrent_handle)handleFor:(NSString *)infoHash {
@@ -386,7 +443,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     lt::info_hash_t ih = alert->params.info_hashes;
     if (!ih.has_v1() && !ih.has_v2() && alert->params.ti) ih = alert->params.ti->info_hashes();
     if (!ih.has_v1() && !ih.has_v2()) return;
-    NSString *hash = hashString(ih);
+    NSString *hash = [self keyOf:ih];
     {
         std::lock_guard<std::mutex> guard(_stateLock);
         if (_metadataFetches.count(std::string(hash.UTF8String))) return;
@@ -430,6 +487,18 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
             logBridgeException(_cmd);
         }
     }
+    // Once for all files that were changed, when libtorrent has taken over their priorities: that sets
+    // every piece to the priority of its file.
+    for (std::string const &key : _changedPriorities) {
+        std::lock_guard<std::mutex> order(_priorityLock);
+        bool boosted;
+        {
+            std::lock_guard<std::mutex> state(_stateLock);
+            boosted = _firstLast.count(key) > 0;
+        }
+        if (boosted) [self applyFirstLast:str(key) enabled:YES];
+    }
+    _changedPriorities.clear();
 }
 
 - (void)note:(LTEventKind)kind level:(LTLogLevel)level hash:(NSString *)hash message:(NSString *)message {
@@ -498,23 +567,35 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         return;
     }
 
-    if (auto *flushed = lt::alert_cast<lt::cache_flushed_alert>(a)) {
-        // Of a removed torrent this is the last one: everything is written and closed.
+    if (auto *removed = lt::alert_cast<lt::torrent_removed_alert>(a)) {
+        // Comes when the disk is done with the torrent: everything is written and closed.
         std::lock_guard<std::mutex> guard(_stateLock);
-        for (LTLeavingFiles &files : _leaving) if (files.handle == flushed->handle) files.closed = true;
+        for (LTLeavingFiles &files : _leaving) if (files.handle == removed->handle) files.closed = true;
+        return;
+    }
+
+    if (auto *dropped = lt::alert_cast<lt::alerts_dropped_alert>(a)) {
+        if (dropped->dropped_alerts[lt::file_renamed_alert::alert_type] || dropped->dropped_alerts[lt::file_rename_failed_alert::alert_type]) {
+            std::lock_guard<std::mutex> guard(_stateLock);
+            for (auto &entry : _fileNames) { entry.second.renames.clear(); ++entry.second.doubts; }
+        }
+        if (dropped->dropped_alerts[lt::file_prio_alert::alert_type]) {
+            std::lock_guard<std::mutex> guard(_stateLock);
+            _changedPriorities = _firstLast;
+        }
         return;
     }
 
     auto *ta = dynamic_cast<lt::torrent_alert *>(a);
     if (!ta) return;
     if (auto *at = lt::alert_cast<lt::add_torrent_alert>(a); at && at->error) {
-        if ([self isMetadataFetch:hashString(at->params.info_hashes)]) return;
-        [self note:LTEventAddFailed level:LTLogWarning hash:hashString(at->params.info_hashes) message:str(at->message())];
+        if ([self isMetadataFetch:[self keyOf:at->params.info_hashes]]) return;
+        [self note:LTEventAddFailed level:LTLogWarning hash:[self keyOf:at->params.info_hashes] message:str(at->message())];
         return;
     }
     if (!ta->handle.is_valid()) return;
     lt::torrent_handle const h = ta->handle;
-    NSString *hash = hashString(h.info_hashes());
+    NSString *hash = [self keyOf:h.info_hashes()];
     std::string const key(hash.UTF8String);
     BOOL const fetching = [self isMetadataFetch:hash];
     NSString *name = str(ta->torrent_name());
@@ -564,19 +645,22 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         [self note:LTEventMoved level:LTLogNormal hash:hash
            message:[NSString stringWithFormat:@"%@ → %@", name, str(moved->storage_path())]];
     } else if (auto *renamed = lt::alert_cast<lt::file_renamed_alert>(a)) {
-        _renaming.erase(renameKey(h, renamed->index));
-        // A magnet can be complete before its files even got the suffix.
         std::string const now = renamed->new_name();
-        if (displayPath(now) != now) {
+        bool const isLast = [self renameAnswered:h key:key file:static_cast<int>(renamed->index) name:&now];
+        // A magnet can be complete before its files even got the suffix.
+        if (isLast && displayPath(now) != now) {
             std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
             std::vector<std::int64_t> done;
             h.file_progress(done);
             auto const at = static_cast<std::size_t>(static_cast<int>(renamed->index));
             if (ti && at < done.size() && done[at] == ti->files().file_size(renamed->index)) [self dropIncompleteSuffix:h file:renamed->index];
         }
-    } else if (lt::alert_cast<lt::storage_moved_failed_alert>(a) || lt::alert_cast<lt::fastresume_rejected_alert>(a)
-               || lt::alert_cast<lt::file_rename_failed_alert>(a)) {
-        if (auto *failed = lt::alert_cast<lt::file_rename_failed_alert>(a)) _renaming.erase(renameKey(h, failed->index));
+    } else if (lt::alert_cast<lt::file_prio_alert>(a)) {
+        _changedPriorities.insert(key);
+    } else if (lt::alert_cast<lt::storage_moved_failed_alert>(a)) {
+        [self note:LTEventMoveFailed level:LTLogWarning hash:hash message:str(a->message())];
+    } else if (lt::alert_cast<lt::fastresume_rejected_alert>(a) || lt::alert_cast<lt::file_rename_failed_alert>(a)) {
+        if (auto *failed = lt::alert_cast<lt::file_rename_failed_alert>(a)) [self renameAnswered:h key:key file:static_cast<int>(failed->index) name:nullptr];
         [self note:LTEventLog level:LTLogWarning hash:hash message:str(a->message())];
     } else if (lt::alert_cast<lt::file_error_alert>(a) || lt::alert_cast<lt::torrent_error_alert>(a)) {
         [self note:LTEventError level:LTLogCritical hash:hash message:str(a->message())];
@@ -592,29 +676,139 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         std::lock_guard<std::mutex> guard(_stateLock);
         magnet = _metadataFetches[key];
     }
-    lt::create_torrent ct(*ti);
-    // A magnet's trackers aren't part of the metadata.
+    auto const section = ti->info_section();
+    std::vector<char> const info(section.begin(), section.end());
+    std::string const path = [self writeFetched:key info:info magnet:magnet];
+    [self cancelMetadataFetch:str(key)];
+    std::lock_guard<std::mutex> guard(_stateLock);
+    _fetchedMetadata[key] = {path, info};
+}
+
+/// The .torrent file of a magnet. By hand, because create_torrent refuses a v2 torrent whose piece hashes
+/// aren't known yet, and a magnet's trackers aren't part of the metadata.
+- (std::string)writeFetched:(std::string const &)key info:(std::vector<char> const &)info magnet:(lt::add_torrent_params const &)magnet {
+    lt::entry e(lt::entry::dictionary_t);
+    e["info"] = lt::entry::preformatted_type(info.begin(), info.end());
+    std::map<int, lt::entry::list_type> tiers;
     for (std::size_t i = 0; i < magnet.trackers.size(); ++i) {
-        ct.add_tracker(magnet.trackers[i], i < magnet.tracker_tiers.size() ? magnet.tracker_tiers[i] : 0);
+        tiers[i < magnet.tracker_tiers.size() ? magnet.tracker_tiers[i] : 0].emplace_back(magnet.trackers[i]);
     }
-    for (std::string const &seed : magnet.url_seeds) ct.add_url_seed(seed);
+    if (!tiers.empty()) {
+        e["announce"] = tiers.begin()->second.front().string();
+        for (auto const &tier : tiers) e["announce-list"].list().emplace_back(tier.second);
+    }
+    for (std::string const &seed : magnet.url_seeds) e["url-list"].list().emplace_back(seed);
     std::vector<char> buffer;
-    lt::bencode(std::back_inserter(buffer), ct.generate());
+    lt::bencode(std::back_inserter(buffer), e);
     NSString *folder = [NSTemporaryDirectory() stringByAppendingPathComponent:@"SwiftTorrent metadata"];
     [[NSFileManager defaultManager] createDirectoryAtPath:folder withIntermediateDirectories:YES attributes:nil error:nil];
     NSString *path = [folder stringByAppendingPathComponent:[str(key) stringByAppendingPathExtension:@"torrent"]];
     [[NSData dataWithBytes:buffer.data() length:buffer.size()] writeToFile:path atomically:YES];
-    [self cancelMetadataFetch:str(key)];
+    return std::string(path.UTF8String);
+}
+
+// MARK: File names
+
+- (std::shared_ptr<lt::torrent_info const>)copyOfInfo:(lt::torrent_handle const &)h {
+    if (std::shared_ptr<lt::torrent_info const> ti = h.torrent_file_with_hashes()) return ti;
+    if (!_session || !h.torrent_file()) return nullptr;
+    // libtorrent gives no copy of a v2 torrent while hashes are missing, which is usual for a magnet
+    // that is downloading. The predicate runs on libtorrent's thread as well, but goes through every torrent.
+    std::shared_ptr<lt::torrent_info const> copy;
+    _session->get_torrent_status([&](lt::torrent_status const &status) {
+        if (status.handle == h) {
+            if (auto const live = status.torrent_file.lock()) copy = std::make_shared<lt::torrent_info>(*live);
+        }
+        return false;
+    }, lt::torrent_handle::query_torrent_file);
+    return copy;
+}
+
+/// Makes sure that there is a copy of the names. NO without a file list.
+- (BOOL)loadNames:(lt::torrent_handle const &)h key:(std::string const &)key {
+    int doubts = 0, answers = 0;
+    {
+        std::lock_guard<std::mutex> guard(_stateLock);
+        auto const it = _fileNames.find(key);
+        if (it != _fileNames.end() && it->second.handle == h) {
+            if (it->second.doubts == 0) return YES;
+            doubts = it->second.doubts;
+            answers = it->second.answers;
+        }
+    }
+    std::shared_ptr<lt::torrent_info const> const ti = [self copyOfInfo:h];
+    if (!ti) return NO;
+    LTFileNames names;
+    names.handle = h;
+    names.paths = filePaths(ti->files());
+    for (lt::file_index_t i(0); i < ti->files().end_file(); ++i) names.fileCount += !ti->files().pad_file_at(i);
+
     std::lock_guard<std::mutex> guard(_stateLock);
-    _fetchedMetadata[key] = std::string(path.UTF8String);
+    auto const it = _fileNames.find(key);
+    if (it != _fileNames.end() && it->second.handle == h) {
+        if (it->second.doubts == 0) return YES;   // another thread was faster
+        // What was asked for in the meantime still counts.
+        for (auto const &[file, count] : it->second.renames) names.paths[file] = it->second.paths[file];
+        names.renames = it->second.renames;
+        names.answers = it->second.answers;
+        // An answer that came during the copying may be missing in it.
+        names.doubts = std::max(names.answers != answers ? 1 : 0, it->second.doubts - doubts);
+    }
+    _fileNames[key] = std::move(names);
+    return YES;
+}
+
+- (std::vector<std::string>)namesOf:(lt::torrent_handle const &)h key:(std::string const &)key {
+    if (![self loadNames:h key:key]) return {};
+    std::lock_guard<std::mutex> guard(_stateLock);
+    auto const it = _fileNames.find(key);
+    return it != _fileNames.end() ? it->second.paths : std::vector<std::string>();
+}
+
+/// Every rename goes through here. The names have to be loaded.
+/// - Parameter current: only when this is still its name.
+- (void)rename:(lt::torrent_handle const &)h key:(std::string const &)key file:(int)index from:(std::string const &)current to:(std::string const &)path {
+    {
+        std::lock_guard<std::mutex> guard(_stateLock);
+        auto const it = _fileNames.find(key);
+        if (it == _fileNames.end() || it->second.handle != h || index < 0 || index >= (int)it->second.paths.size()) return;
+        if (it->second.paths[index] != current) return;
+        it->second.paths[index] = path;
+        it->second.isContentNameKnown = false;
+        ++it->second.renames[index];
+    }
+    h.rename_file(lt::file_index_t(index), path);
+}
+
+/// - Parameter name: nil when it failed.
+/// - Returns: whether no newer rename of the file is on its way.
+- (BOOL)renameAnswered:(lt::torrent_handle const &)h key:(std::string const &)key file:(int)index name:(std::string const *)name {
+    std::lock_guard<std::mutex> guard(_stateLock);
+    auto const it = _fileNames.find(key);
+    if (it == _fileNames.end() || index < 0 || index >= (int)it->second.paths.size()) return YES;
+    if (it->second.handle != h) return NO;   // removed and added again since
+    LTFileNames &names = it->second;
+    ++names.answers;
+    if (!name) ++names.doubts;
+    auto const open = names.renames.find(index);
+    if (open != names.renames.end() && --open->second > 0) return NO;
+    names.renames.erase(index);
+    if (name) names.paths[index] = *name;
+    names.isContentNameKnown = false;
+    return YES;
 }
 
 - (void)dropIncompleteSuffix:(lt::torrent_handle const &)h file:(lt::file_index_t)index {
-    std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
-    if (!ti) return;
-    std::string const path = ti->files().file_path(index), name = displayPath(path);
-    // A file and its torrent finish at the same moment, and the second rename would fail.
-    if (name != path && _renaming.insert(renameKey(h, index)).second) h.rename_file(index, name);
+    std::string const key([self keyOf:h.info_hashes()].UTF8String);
+    std::vector<std::string> const paths = [self namesOf:h key:key];
+    int const file = static_cast<int>(index);
+    if (file < (int)paths.size()) [self dropIncompleteSuffix:h key:key file:file path:paths[file]];
+}
+
+/// A file and its torrent finish at the same moment. The second time, the name is already the real one.
+- (void)dropIncompleteSuffix:(lt::torrent_handle const &)h key:(std::string const &)key file:(int)index path:(std::string const &)path {
+    std::string const name = displayPath(path);
+    if (name != path) [self rename:h key:key file:index from:path to:name];
 }
 
 // Gives every complete file its real name.
@@ -622,17 +816,23 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
     if (!ti) return;
     lt::file_storage const &fs = ti->files();
+    std::string const key([self keyOf:h.info_hashes()].UTF8String);
+    std::vector<std::string> const paths = [self namesOf:h key:key];
     std::vector<std::int64_t> progress;
     h.file_progress(progress);
     for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
         int const index = static_cast<int>(i);
-        if (index < (int)progress.size() && progress[index] == fs.file_size(i)) [self dropIncompleteSuffix:h file:i];
+        if (index < (int)progress.size() && index < (int)paths.size() && progress[index] == fs.file_size(i)) {
+            [self dropIncompleteSuffix:h key:key file:index path:paths[index]];
+        }
     }
 }
 
 - (NSArray<LTFileInfo *> *)filesOf:(lt::torrent_handle const &)h info:(lt::torrent_info const &)ti {
     NSMutableArray<LTFileInfo *> *files = [NSMutableArray array];
-    lt::file_storage const &fs = ti.files();
+    lt::file_storage const &fs = ti.files();   // for everything but the names
+    std::vector<std::string> const paths = [self namesOf:h key:std::string([self keyOf:h.info_hashes()].UTF8String)];
+    if ((int)paths.size() < fs.num_files()) return files;
     std::vector<std::int64_t> progress;
     h.file_progress(progress);
     std::vector<lt::download_priority_t> prios = h.get_file_priorities();
@@ -641,7 +841,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
         int idx = static_cast<int>(i);
         LTFileInfo *f = [LTFileInfo new];
-        f.path = str(displayPath(fs.file_path(i)));
+        f.path = str(displayPath(paths[idx]));
         f.size = fs.file_size(i);
         f.isPadding = fs.pad_file_at(i);
         std::int64_t done = idx < (int)progress.size() ? progress[idx] : 0;
@@ -691,7 +891,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
       try {
         lt::torrent_handle const &h = st.handle;
         if (!h.is_valid()) continue;
-        NSString *hash = hashString(st.info_hashes);
+        NSString *hash = [self keyOf:st.info_hashes];
         std::string const key(hash.UTF8String);
         if (hidden.count(key)) continue;
         handles[key] = h;
@@ -717,19 +917,24 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         t.savePath = str(st.save_path);
 
         std::shared_ptr<const lt::torrent_info> ti = st.torrent_file.lock();
+        if (ti && !ti->is_valid()) ti = nullptr;   // a magnet has an empty one until its file list arrives
         t.size = ti ? ti->total_size() : st.total_wanted;
         t.sizeWanted = st.total_wanted;
         t.hasMetadata = ti != nullptr;
         t.isPrivate = ti && ti->priv();
-        if (ti) {
-            // The torrent's own item in the save path, when there is just one.
-            std::string const root = rootFolder(ti->files());
-            t.contentName = !root.empty() ? str(root) : ti->num_files() == 1 ? str(displayPath(ti->files().file_path(lt::file_index_t(0)))) : @"";
-            int fileCount = 0;
-            for (lt::file_index_t i(0); i < ti->files().end_file(); ++i) fileCount += !ti->files().pad_file_at(i);
-            t.fileCount = fileCount;
-        } else {
-            t.contentName = @"";
+        t.contentName = @"";
+        if (ti && [self loadNames:h key:key]) {
+            std::lock_guard<std::mutex> guard(_stateLock);
+            if (auto const it = _fileNames.find(key); it != _fileNames.end()) {
+                LTFileNames &names = it->second;
+                if (!names.isContentNameKnown) {
+                    std::string const root = rootFolder(names.paths);
+                    names.contentName = !root.empty() ? root : names.paths.size() == 1 ? displayPath(names.paths[0]) : "";
+                    names.isContentNameKnown = true;
+                }
+                t.contentName = str(names.contentName);
+                t.fileCount = names.fileCount;
+            }
         }
         t.superSeeding = bool(st.flags & lt::torrent_flags::super_seeding);
         t.dhtDisabled = bool(st.flags & lt::torrent_flags::disable_dht);
@@ -810,6 +1015,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     {
         std::lock_guard<std::mutex> guard(_stateLock);
         _handles.swap(handles);
+        for (auto it = _fileNames.begin(); it != _fileNames.end();) it = it->second.handle.is_valid() ? std::next(it) : _fileNames.erase(it);
         snap.events = [_events copy];
         [_events removeAllObjects];
         NSMutableDictionary<NSString *, NSNumber *> *counters = [NSMutableDictionary dictionary];
@@ -878,7 +1084,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     bool const suffix = _appendIncompleteSuffix && !(params.flags & lt::torrent_flags::seed_mode);
     if (layout == 0 && !suffix) return;
     lt::file_storage const &fs = params.ti->files();
-    std::string const root = rootFolder(fs), name = fs.name();
+    std::string const root = rootFolder(filePaths(fs)), name = fs.name();
     for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
         std::string const original = fs.file_path(i);
         std::string path = layoutPath(original, root, name, layout, fs.num_files());
@@ -899,13 +1105,16 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
     if (!ti) return;
     lt::file_storage const &fs = ti->files();
-    std::string const root = rootFolder(fs), name = fs.name();
+    std::string const key([self keyOf:h.info_hashes()].UTF8String);
+    std::vector<std::string> const paths = [self namesOf:h key:key];
+    if ((int)paths.size() < fs.num_files()) return;
+    std::string const root = rootFolder(paths), name = fs.name();
     for (lt::file_index_t i(0); i < fs.end_file(); ++i) {
         if (fs.pad_file_at(i)) continue;
-        std::string const original = fs.file_path(i);
+        std::string const &original = paths[static_cast<int>(i)];
         std::string path = layoutPath(original, root, name, layout, fs.num_files());
         if (suffix) path += kIncompleteSuffix;
-        if (path != original) h.rename_file(i, path);
+        if (path != original) [self rename:h key:key file:static_cast<int>(i) from:original to:path];
     }
 }
 
@@ -931,7 +1140,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         auto ti = std::make_shared<lt::torrent_info>(std::string(source.UTF8String), ec);
         if (ec) return info;
         lt::info_hash_t const &ih = ti->info_hashes();
-        info.infoHash = hashString(ih);
+        info.infoHash = [self keyOf:ih];
         if (ih.has_v1()) { std::ostringstream o; o << ih.v1; info.infoHashV1 = str(o.str()); }
         if (ih.has_v2()) { std::ostringstream o; o << ih.v2; info.infoHashV2 = str(o.str()); }
         info.name = str(ti->name());
@@ -958,7 +1167,7 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     } else {
         lt::add_torrent_params p = lt::parse_magnet_uri(source.UTF8String, ec);
         if (ec) return info;
-        info.infoHash = hashString(p.info_hashes);
+        info.infoHash = [self keyOfNew:p.info_hashes adding:NO];
         if (p.info_hashes.has_v1()) { std::ostringstream o; o << p.info_hashes.v1; info.infoHashV1 = str(o.str()); }
         if (p.info_hashes.has_v2()) { std::ostringstream o; o << p.info_hashes.v2; info.infoHashV2 = str(o.str()); }
         info.name = str(p.name);
@@ -1012,10 +1221,11 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     }
 }
 
-- (BOOL)importQBittorrentResume:(NSString *)resumePath metadata:(NSString *)torrentPath stopped:(BOOL)stopped {
+- (NSString *)importQBittorrentResume:(NSString *)resumePath metadata:(NSString *)torrentPath stopped:(BOOL)stopped {
     try {
         lt::add_torrent_params params;
-        if (!_session || !readQBittorrentParams([NSData dataWithContentsOfFile:resumePath], torrentPath, params)) return NO;
+        if (!_session || !readQBittorrentParams([NSData dataWithContentsOfFile:resumePath], torrentPath, params)) return nil;
+        std::string const key([self keyOfNew:params.info_hashes adding:YES].UTF8String);
         if (stopped) {
             params.flags |= lt::torrent_flags::paused;
             params.flags &= ~lt::torrent_flags::auto_managed;
@@ -1027,13 +1237,14 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         if (params.save_path.empty()) params.save_path = _defaultSavePath;
         {
             std::lock_guard<std::mutex> guard(_stateLock);
-            _removed.erase(std::string(hashString(params.info_hashes).UTF8String));
+            if (_handles.count(key)) return nil;
+            _removed.erase(key);
         }
         _session->async_add_torrent(std::move(params));
-        return YES;
+        return str(key);
     } catch (...) {
         logBridgeException(_cmd);
-        return NO;
+        return nil;
     }
 }
 
@@ -1144,6 +1355,17 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
 }
 
 - (void)setFirstLastPiecePriority:(NSString *)infoHash enabled:(BOOL)enabled {
+    std::lock_guard<std::mutex> order(_priorityLock);
+    {
+        std::lock_guard<std::mutex> guard(_stateLock);
+        if (enabled) _firstLast.insert(std::string(infoHash.UTF8String));
+        else _firstLast.erase(std::string(infoHash.UTF8String));
+    }
+    [self applyFirstLast:infoHash enabled:enabled];
+}
+
+/// With _priorityLock held, so that the last one who asks is also the last one to set them.
+- (void)applyFirstLast:(NSString *)infoHash enabled:(BOOL)enabled {
     try {
         lt::torrent_handle h = [self handleFor:infoHash];
         if (!h.is_valid()) return;
@@ -1176,11 +1398,14 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         lt::add_torrent_params params = lt::parse_magnet_uri(uri.UTF8String, ec);
         if (ec) return;
         [self applyOptions:options to:params];
+        std::string const key([self keyOfNew:params.info_hashes adding:YES].UTF8String);
         // No file list yet for a magnet — defer the layout until metadata_received.
         {
-            std::string key(hashString(params.info_hashes).UTF8String);
             std::lock_guard<std::mutex> guard(_stateLock);
             _removed.erase(key);
+            // From an earlier time that it was here, and removed before its file list came.
+            _pendingLayout.erase(key);
+            _stopOnMetadata.erase(key);
             if (options.contentLayout != 0) _pendingLayout[key] = options.contentLayout;
             if (options.stopCondition == 1 && !options.startStopped) {
                 _stopOnMetadata.insert(key);
@@ -1188,7 +1413,8 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
                 params.flags |= lt::torrent_flags::upload_mode;
             }
         }
-        [self cancelMetadataFetch:hashString(params.info_hashes)];
+        [self cancelMetadataFetch:str(key)];
+        [self remember:str(key) of:params.info_hashes];   // the fetch took it along
         _session->async_add_torrent(std::move(params));
     } catch (...) {
         logBridgeException(_cmd);
@@ -1207,9 +1433,11 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         [self applyLayout:options.contentLayout toParams:params];
         {
             std::lock_guard<std::mutex> guard(_stateLock);
-            _removed.erase(std::string(hashString(ti->info_hashes()).UTF8String));
+            _removed.erase(std::string([self keyOf:ti->info_hashes()].UTF8String));
         }
-        [self cancelMetadataFetch:hashString(ti->info_hashes())];
+        NSString *key = [self keyOf:ti->info_hashes()];
+        [self cancelMetadataFetch:key];
+        if (ti->info_hashes().has_v1() && ti->info_hashes().has_v2()) [self remember:key of:ti->info_hashes()];   // the fetch took it along
         _session->async_add_torrent(std::move(params));
     } catch (...) {
         logBridgeException(_cmd);
@@ -1317,17 +1545,26 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
             // Hybrid torrents saved before keys preferred the v1 hash have a .fastresume under
             // their old (truncated v2) name; delete that too or they'd reload next launch.
             NSMutableSet<NSString *> *names = [NSMutableSet setWithObject:infoHash];
-            try { [names addObject:legacyHashString(h.info_hashes())]; } catch (...) {}
+            try {
+                [names addObject:legacyHashString(h.info_hashes())];
+                [names addObject:hashString(h.info_hashes())];
+                [self forgetKeyOf:h.info_hashes()];
+            } catch (...) {}
             {
                 std::lock_guard<std::mutex> guard(_stateLock);
                 for (NSString *name in names) _removed.insert(std::string(name.UTF8String));
                 _handles.erase(std::string(infoHash.UTF8String));
+                _firstLast.erase(std::string(infoHash.UTF8String));
             }
             for (NSString *name in names) {
                 NSString *path = [str(_resumeDir) stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"fastresume"]];
                 [[NSFileManager defaultManager] removeItemAtPath:path error:nil];
             }
-            if (files == LTRemovedFilesTrash) [self noteLeavingFiles:h];
+            if (files == LTRemovedFilesTrash) [self noteLeavingFiles:h key:std::string(infoHash.UTF8String)];
+            {
+                std::lock_guard<std::mutex> guard(_stateLock);
+                _fileNames.erase(std::string(infoHash.UTF8String));
+            }
             _session->remove_torrent(h, files == LTRemovedFilesErase ? lt::session::delete_files
                                         : files == LTRemovedFilesTrash ? lt::session::delete_partfile : lt::remove_flags_t{});
         }
@@ -1336,8 +1573,19 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     }
 }
 
-- (void)noteLeavingFiles:(lt::torrent_handle const &)h {
-    std::shared_ptr<lt::torrent_info const> const ti = h.torrent_file();
+- (void)noteLeavingFiles:(lt::torrent_handle const &)h key:(std::string const &)key {
+    // Renames that are on their way end before the files are closed. Looked up before the names, so that one
+    // that ends in between is in there. Only a file with one of them: when that one is refused, the file is
+    // still where it was. With more, nobody knows where it stops, and at the last name may be another file.
+    std::map<int, std::string> asked;
+    {
+        std::lock_guard<std::mutex> guard(_stateLock);
+        if (auto const it = _fileNames.find(key); it != _fileNames.end() && it->second.handle == h) {
+            for (auto const &rename : it->second.renames) if (rename.second == 1) asked[rename.first] = it->second.paths[rename.first];
+        }
+    }
+    // The names as they are on the disk right now, copied.
+    std::shared_ptr<lt::torrent_info const> const ti = [self copyOfInfo:h];
     if (!ti) return;   // no file list yet, so no files
     lt::torrent_status const status = h.status(lt::torrent_handle::query_save_path | lt::torrent_handle::query_name);
     lt::file_storage const &fs = ti->files();
@@ -1345,12 +1593,24 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     for (lt::file_index_t i : fs.file_range()) {
         if (!fs.pad_file_at(i)) [paths addObject:str(fs.file_path(i, status.save_path))];
     }
-    LTLeavingFiles leaving{h, str(status.name), str(status.save_path), paths, std::chrono::steady_clock::now() + std::chrono::seconds(10)};
+    // Not a file without any data: under its new name there may be a file of somebody else.
+    NSMutableDictionary<NSString *, NSString *> *renamed = [NSMutableDictionary dictionary];
+    if (!asked.empty()) {
+        std::vector<std::int64_t> progress;
+        h.file_progress(progress);
+        for (auto const &[file, path] : asked) {
+            if (file >= (int)progress.size() || progress[file] == 0) continue;
+            NSString *to = str(path);
+            renamed[str(fs.file_path(lt::file_index_t(file), status.save_path))] = to.absolutePath ? to : [str(status.save_path) stringByAppendingPathComponent:to];
+        }
+    }
+    LTLeavingFiles leaving{h, str(status.name), str(status.save_path), paths, renamed, std::chrono::steady_clock::now() + std::chrono::seconds(10)};
     std::lock_guard<std::mutex> guard(_stateLock);
     _leaving.push_back(leaving);
 }
 
 - (void)trashClosedFiles {
+    std::lock_guard<std::mutex> trash(_trashLock);
     std::vector<LTLeavingFiles> ready;
     {
         std::lock_guard<std::mutex> guard(_stateLock);
@@ -1361,7 +1621,12 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
         _leaving.erase(waiting, _leaving.end());
     }
     for (LTLeavingFiles const &files : ready) {
-        if (NSError *error = moveToTrash(files.paths, files.folder)) {
+        NSMutableArray<NSString *> *paths = [NSMutableArray array];
+        for (NSString *path in files.paths) {
+            NSString *renamed = files.renamed[path];
+            [paths addObject:renamed && ![[NSFileManager defaultManager] fileExistsAtPath:path] ? renamed : path];
+        }
+        if (NSError *error = moveToTrash(paths, files.folder)) {
             [self note:LTEventFilesLeft level:LTLogWarning hash:nil
                message:[NSString stringWithFormat:@"The files of \u201C%@\u201D are still in %@. %@", files.name, files.folder, error.localizedDescription]];
         } else {
@@ -1377,7 +1642,10 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
 
 - (void)finishRemovals {
     try {
-        if (!_session || ![self hasLeavingFiles]) return;
+        {
+            std::lock_guard<std::mutex> trash(_trashLock);   // the poll may be moving files right now
+            if (!_session || ![self hasLeavingFiles]) return;
+        }
         auto const deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
         while ([self hasLeavingFiles] && std::chrono::steady_clock::now() < deadline) {
             _session->wait_for_alert(std::chrono::milliseconds(50));
@@ -1431,11 +1699,17 @@ static std::string renameKey(lt::torrent_handle const &h, lt::file_index_t index
     try {
         lt::torrent_handle h = [self handleFor:infoHash];
         if (h.is_valid() && newPath.length > 0) {
-            std::shared_ptr<const lt::torrent_info> ti = h.torrent_file();
-            if (!ti || index < 0 || index >= ti->num_files()) return;
-            std::string const current = ti->files().file_path(lt::file_index_t(index));
+            std::string const key(infoHash.UTF8String);
+            if (![self loadNames:h key:key]) return;
+            std::string current;
+            {
+                std::lock_guard<std::mutex> guard(_stateLock);
+                auto const it = _fileNames.find(key);
+                if (it == _fileNames.end() || index < 0 || index >= (int)it->second.paths.size()) return;
+                current = it->second.paths[index];
+            }
             std::string const suffix = displayPath(current) == current ? "" : kIncompleteSuffix;
-            h.rename_file(lt::file_index_t(index), std::string(newPath.UTF8String) + suffix);
+            [self rename:h key:key file:index from:current to:std::string(newPath.UTF8String) + suffix];
         }
     } catch (...) {
         logBridgeException(_cmd);

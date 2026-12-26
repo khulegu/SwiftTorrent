@@ -49,19 +49,30 @@ struct ConnectionBanner: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        if case .failed(let error) = model.connection, !model.torrents.isEmpty {
-            HStack(spacing: 8) {
-                Image(systemName: "wifi.exclamationmark").foregroundStyle(QB.error)
-                Text("Not connected, so this may be out of date. \(error.localizedDescription)").lineLimit(2)
-                Spacer()
-                ConnectionButtons(error: error)
+        VStack(spacing: 0) {
+            if case .failed(let error) = model.connection, !model.torrents.isEmpty {
+                row("wifi.exclamationmark", QB.error, "Not connected, so this may be out of date. \(error.localizedDescription)") {
+                    ConnectionButtons(error: error)
+                }
             }
-            .font(.callout)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
+            if model.waitingCount > 0 {
+                row("clock", .secondary, "\(model.waitingCount == 1 ? "1 torrent waits" : "\(model.waitingCount) torrents wait") until the server answers.") {}
+            }
         }
+    }
+
+    private func row(_ symbol: String, _ color: Color, _ text: String, @ViewBuilder buttons: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(color)
+            Text(text).lineLimit(2)
+            Spacer()
+            buttons()
+        }
+        .font(.callout)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(.bar)
+        .overlay(alignment: .bottom) { Divider() }
     }
 }
 

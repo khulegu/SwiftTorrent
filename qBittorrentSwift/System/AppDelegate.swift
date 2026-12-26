@@ -24,8 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A removal that could still be undone becomes final, also when a server has to hear of it first.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        Setup.shared.isQuitting = true
         let model = Servers.shared.current
+        if model.waitingCount > 0, !confirmsQuit(model) { return .terminateCancel }
+        Setup.shared.isQuitting = true
         guard model.removal != nil else { return .terminateNow }
         model.finishRemoval()
         guard let remote = model.remote else { return .terminateNow }   // the engine finishes its own work
@@ -41,6 +42,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
+    }
+
+    /// Torrents that wait for a server are only in memory.
+    private func confirmsQuit(_ model: AppModel) -> Bool {
+        let alert = NSAlert(), count = model.waitingCount
+        alert.messageText = "\(count == 1 ? "1 torrent still waits" : "\(count) torrents still wait") for \u{201C}\(model.remote?.server.displayName ?? "")\u{201D}"
+        alert.informativeText = "The server hasn\u{2019}t answered yet. If you quit now, \(count == 1 ? "it isn\u{2019}t" : "they aren\u{2019}t") added."
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 
     func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {

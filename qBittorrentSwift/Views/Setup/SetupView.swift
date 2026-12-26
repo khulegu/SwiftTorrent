@@ -44,7 +44,8 @@ struct SetupView: View {
         }
         .onDisappear {
             model.reloadSettings()
-            if setup.isNeeded, !setup.isQuitting {
+            // The lock screen also takes the place of the pages.
+            if setup.isNeeded, !setup.isQuitting, !model.isLocked {
                 setup.finish()
                 openWindow(id: qBittorrentSwiftApp.mainWindow)
             }

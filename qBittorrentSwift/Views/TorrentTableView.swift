@@ -22,11 +22,12 @@ struct TorrentTableView: View {
         }
     }
 
-    /// The details can open over the row that was clicked. Waits first, so that the second click of
-    /// a double click still finds the same row.
+    /// The details can open over the row that was clicked. `BottomPane` waits then, for a second click.
     private func uncoverSelection(_ scroller: ScrollViewProxy) {
         Task {
             try? await Task.sleep(for: .seconds(NSEvent.doubleClickInterval))
+            while NSEvent.pressedMouseButtons & 1 != 0 { try? await Task.sleep(for: .milliseconds(50)) }
+            try? await Task.sleep(for: .milliseconds(150))
             let selected = model.selectionSummary
             if selected.ids.count == 1, let id = selected.primary { scroller.scrollTo(id) }
         }

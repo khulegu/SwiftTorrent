@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 /// What can go wrong between this Mac and a server, in words for the person.
 enum RemoteError: LocalizedError, Equatable {
@@ -60,8 +61,29 @@ final class RemoteClient: NSObject, URLSessionTaskDelegate {
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
 
+    /// A request on a session that was told to stop is an exception that ends the app. So it is only told
+    /// so when nobody uses it anymore.
+    private struct Use { var requests = 0, isClosed = false }
+    private let use = OSAllocatedUnfairLock(initialState: Use())
+
     /// The session keeps its delegate alive until it is told to stop.
-    func close() { session.invalidateAndCancel() }
+    func close() {
+        let isFree = use.withLock { $0.isClosed = true; return $0.requests == 0 }
+        if isFree { session.invalidateAndCancel() } else { session.getAllTasks { $0.forEach { $0.cancel() } } }
+    }
+
+    private func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        let mayStart = use.withLock { use in
+            if !use.isClosed { use.requests += 1 }
+            return !use.isClosed
+        }
+        guard mayStart else { throw CancellationError() }
+        defer {
+            let isLast = use.withLock { $0.requests -= 1; return $0.isClosed && $0.requests == 0 }
+            if isLast { session.invalidateAndCancel() }
+        }
+        return try await session.data(for: request)
+    }
 
     // MARK: - Requests
 
@@ -135,7 +157,9 @@ final class RemoteClient: NSObject, URLSessionTaskDelegate {
         if server.usesAPIKey { request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization") }
         let data: Data, response: URLResponse
         do {
-            (data, response) = try await session.data(for: request)
+            (data, response) = try await self.data(for: request)
+        } catch let error as CancellationError {
+            throw error
         } catch let error as URLError where error.code == .cancelled {
             if let refusedCertificate { throw RemoteError.untrustedCertificate(refusedCertificate) }
             throw CancellationError()

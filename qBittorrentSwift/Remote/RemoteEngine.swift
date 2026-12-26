@@ -20,6 +20,8 @@ final class RemoteEngine: TorrentEngine {
     private(set) var kind: RemoteKind?
     private var apiVersion: [Int] = []
     private var preferences: [String: Any] = [:]
+    /// Whether `addDefaults` are the server's own.
+    var knowsDefaults: Bool { !preferences.isEmpty }
 
     private(set) var torrents: [Torrent] = []
     var speedHistory: [SpeedSample] { [] }
@@ -31,9 +33,13 @@ final class RemoteEngine: TorrentEngine {
     var onFailure: ((_ reason: String, _ wasSent: Bool) -> Void)?
     /// Commands from while there was no connection.
     private var unsent: [Command] = []
+    /// They go again as soon as there is a connection.
+    private var resending: [Command] = []
 
     // What the server has told so far. Its answers only hold what changed since the last one.
     private var answerID = 0
+    /// What was changed here in advance may be wrong, so the next answer has to hold everything.
+    private var needsEverything = false
     private var fields: [String: [String: Any]] = [:]   // by hash
     private var byHash: [String: Torrent] = [:]
     private var hashes: [Torrent.ID: String] = [:]
@@ -47,7 +53,8 @@ final class RemoteEngine: TorrentEngine {
     /// What is only asked for the torrent on screen.
     private struct Details {
         var properties: [String: Any] = [:]
-        var trackers: [TrackerInfo] = []
+        /// nil until the server has told them. Until then the torrent has the addresses that are known anyway.
+        var trackers: [TrackerInfo]?
         var peers: [Peer] = []
         var webSeeds: [String] = []
         var files: [FileTree.Entry] = []
@@ -71,6 +78,7 @@ final class RemoteEngine: TorrentEngine {
     private var commands: [Command] = []
     private var worker: Task<Void, Never>?
     private var limitsToSend: Set<String> = []
+    private var isPublishing = false
 
     private var metadataFiles: [String: String] = [:]
     private var metadataTasks: [String: Task<Void, Never>] = [:]
@@ -114,7 +122,8 @@ final class RemoteEngine: TorrentEngine {
         }
     }
 
-    func stop() {
+    /// - Parameter lastWork: what may still have something for the server, like a torrent file on its way here.
+    func stop(after lastWork: @escaping @MainActor () async -> Void = {}) {
         loop?.cancel()
         detailsTask?.cancel()
         nap?.cancel()
@@ -123,8 +132,11 @@ final class RemoteEngine: TorrentEngine {
         onEvents = nil
         onFailure = nil
         // What was already asked for still has to reach the server, like a removal.
+        resend()
         Task { @MainActor in
+            await lastWork()
             await finishCommands()
+            onFailure = nil   // it may keep the model that was left
             client.close()
         }
     }
@@ -154,6 +166,7 @@ final class RemoteEngine: TorrentEngine {
         preferences = try await client.object("app/preferences")
         // Only for the icon, so a server that doesn't answer this is fine too.
         let build = try? await client.object("app/buildInfo")
+        try Task.checkCancellation()   // `try?` would go on after the switch to another server
         kind = RemoteKind(platform: text(build?["platform"]),
                           paths: ["save_path", "temp_path", "file_log_path", "export_dir", "web_ui_https_cert_path"].map { text(preferences[$0]) },
                           names: [server.name, server.url?.host() ?? ""])
@@ -180,7 +193,14 @@ final class RemoteEngine: TorrentEngine {
     @MainActor
     private func refresh() async throws {
         isDue = false
-        apply(try await client.object("sync/maindata", ["rid": String(answerID)]))
+        let asksForAll = needsEverything
+        needsEverything = false
+        do {
+            apply(try await client.object("sync/maindata", ["rid": String(asksForAll ? 0 : answerID)]))
+        } catch {
+            if asksForAll { needsEverything = true }
+            throw error
+        }
         onChange?()
         guard let focus, byHash[focus] != nil else { return }
         do {
@@ -516,15 +536,20 @@ final class RemoteEngine: TorrentEngine {
     /// Connects, then sends the commands that couldn't be sent before.
     @MainActor
     func sendAgain() {
-        let again = unsent
+        resending += unsent
         unsent = []
         if status != .connected { reconnect() }
         Task { @MainActor [weak self] in
             for _ in 0..<40 where self?.status == .connecting { try? await Task.sleep(for: .milliseconds(250)) }
-            guard let self else { return }
-            self.commands = again + self.commands
-            self.work()
+            self?.resend()
         }
+    }
+
+    private func resend() {
+        guard !resending.isEmpty else { return }
+        commands = resending + commands
+        resending = []
+        work()
     }
 
     private func work() {
@@ -555,7 +580,7 @@ final class RemoteEngine: TorrentEngine {
             guard let self, !Task.isCancelled else { return }
             self.worker = nil
             if let failure {
-                self.answerID = 0   // what was changed here in advance may be wrong
+                self.needsEverything = true   // also when an answer is on its way right now
                 self.unsent = unsent
                 self.onFailure?(failure, unsent.isEmpty)
             }
@@ -672,6 +697,15 @@ final class RemoteEngine: TorrentEngine {
         for tag in wanted.subtracting(now).sorted() { send("torrents/addTags", [id], ["tags": tag]) }
         for tag in now.subtracting(wanted).sorted() { send("torrents/removeTags", [id], ["tags": tag]) }
         byHash[hash]?.tags = tags
+        // The next change starts from what the list has. For many torrents at once, the list is made once.
+        guard !isPublishing else { return }
+        isPublishing = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            isPublishing = false
+            publish()
+            onChange?()
+        }
     }
 
     // MARK: - Files
@@ -693,6 +727,12 @@ final class RemoteEngine: TorrentEngine {
 
     func setFilePriority(torrentID: Torrent.ID, fileID: TorrentFile.ID, priority: FilePriority) {
         setFilePriorities(torrentID, indices: tree(torrentID)?.indices(of: fileID) ?? [], priority: priority)
+    }
+
+    /// One request for all of them.
+    func setFilePriority(torrentID: Torrent.ID, fileIDs: [TorrentFile.ID], priority: FilePriority) {
+        guard let tree = tree(torrentID) else { return }
+        setFilePriorities(torrentID, indices: Set(fileIDs.flatMap(tree.indices)).sorted(), priority: priority)
     }
 
     func setFilePriorities(_ id: Torrent.ID, indices: [Int], priority: FilePriority) {

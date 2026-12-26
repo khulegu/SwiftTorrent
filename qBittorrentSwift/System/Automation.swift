@@ -49,6 +49,11 @@ enum WhenDone: String, CaseIterable, Identifiable {
 /// Things that happen by themselves when torrents come and go.
 @MainActor
 enum Automation {
+    /// The programs that are still at work on a torrent, by hash. Its files have to stay until they end.
+    private static var programs: [String: Int] = [:]
+
+    static func isBusy(with hash: String) -> Bool { programs[hash] != nil }
+
     static func torrentAdded(_ torrent: Torrent) {
         if let command = TorrentSettings.runOnAdded { run(command, for: torrent) }
     }
@@ -136,14 +141,20 @@ enum Automation {
         if program.hasSuffix(".app") { words = ["-a", program] + words; program = "/usr/bin/open" }
         if !program.hasPrefix("/") { words.insert(program, at: 0); program = "/usr/bin/env" }
         AppModel.shared.log("Running \(([program] + words).joined(separator: " "))", .info)
-        if !run(program, words) { AppModel.shared.log("Couldn\u{2019}t run \(program).", .warning) }
+        let hash = torrent.hash
+        programs[hash, default: 0] += 1
+        func ended() { programs[hash] = programs[hash].flatMap { $0 > 1 ? $0 - 1 : nil } }
+        guard !run(program, words, ended: ended) else { return }
+        ended()
+        AppModel.shared.log("Couldn\u{2019}t run \(program).", .warning)
     }
 
     @discardableResult
-    static func run(_ program: String, _ arguments: [String]) -> Bool {
+    static func run(_ program: String, _ arguments: [String], ended: (@MainActor () -> Void)? = nil) -> Bool {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: program)
         process.arguments = arguments
+        if let ended { process.terminationHandler = { _ in Task { @MainActor in ended() } } }
         do { try process.run(); return true } catch { return false }
     }
 }
