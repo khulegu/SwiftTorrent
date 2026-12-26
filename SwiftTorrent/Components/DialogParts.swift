@@ -3,7 +3,7 @@ import SwiftUI
 /// The shape of every dialog: a short title, what it is about, and the buttons at the bottom right.
 /// The main button gets the Return key and says what it does; `CancelButton` gets Escape.
 struct DialogFrame<Content: View, Extra: View, Buttons: View>: View {
-    private let title: String
+    private let title: Text
     private let note: String
     private let width: CGFloat
     private let content: Content
@@ -13,6 +13,17 @@ struct DialogFrame<Content: View, Extra: View, Buttons: View>: View {
     /// - Parameters:
     ///   - extra: at the bottom left, for a count or a button that is rarely needed.
     init(_ title: String, note: String = "", width: CGFloat = 380, @ViewBuilder content: () -> Content,
+         @ViewBuilder extra: () -> Extra, @ViewBuilder buttons: () -> Buttons) {
+        self.title = Text(title)
+        self.note = note
+        self.width = width
+        self.content = content()
+        self.extra = extra()
+        self.buttons = buttons()
+    }
+
+    /// With a title of which a part is grey.
+    init(_ title: Text, note: String = "", width: CGFloat, @ViewBuilder content: () -> Content,
          @ViewBuilder extra: () -> Extra, @ViewBuilder buttons: () -> Buttons) {
         self.title = title
         self.note = note
@@ -25,7 +36,7 @@ struct DialogFrame<Content: View, Extra: View, Buttons: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline).lineLimit(2).accessibilityAddTraits(.isHeader)
+                title.font(.headline).lineLimit(2).accessibilityAddTraits(.isHeader)
                 if !note.isEmpty { Text(note).foregroundStyle(.secondary) }
             }
             .fixedSize(horizontal: false, vertical: true)
