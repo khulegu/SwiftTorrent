@@ -49,6 +49,12 @@ private struct ListTitle: ViewModifier {
     }
 }
 
+private extension View {
+    /// New for each computer, because this view holds on to the torrents it was made for. The rest of the window
+    /// stays and shows the other torrents: making all of it again takes about three times as long.
+    func isNew(for model: AppModel) -> some View { id(ObjectIdentifier(model)) }
+}
+
 /// What the sidebar chose: the torrents, or the search or RSS page in their place.
 private struct MainPane: View {
     @Environment(AppModel.self) private var model
@@ -57,10 +63,10 @@ private struct MainPane: View {
         @Bindable var model = model
 
         switch model.sidebar.page {
-        case .rss where !model.isRemote: aboveStatusBar(RSSView())
-        case .search: aboveStatusBar(SearchView())
+        case .rss where !model.isRemote: aboveStatusBar(RSSView().isNew(for: model))
+        case .search: aboveStatusBar(SearchView().isNew(for: model))
         default:
-            BottomPane(isOpen: $model.isDetailPaneUp, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView() }
+            BottomPane(isOpen: $model.isDetailPaneUp, hasContent: !model.selectionSummary.isEmpty) { TorrentListPane() } pane: { DetailPanelView().isNew(for: model) }
                 // The list goes on under the blur, and its last line can be scrolled above it.
                 .safeAreaInset(edge: .bottom, spacing: 0) { StatusBarView() }
         }
@@ -154,7 +160,7 @@ private struct TorrentListPlaceholder: View {
     }
 }
 
-/// Adding a server swaps the window's content, so the dialog can't belong to that content.
+/// The dialog of a server belongs to the window, whichever computer's torrents it shows.
 struct ServerDialogs: ViewModifier {
     @Bindable var servers: Servers
 

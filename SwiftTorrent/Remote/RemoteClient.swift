@@ -50,7 +50,8 @@ final class RemoteClient: NSObject, URLSessionTaskDelegate {
     /// The certificate that was turned down last, to be able to say which one.
     private var refusedCertificate: String?
 
-    init(server: RemoteServer, secret: String) {
+    /// - Parameter cookies: the sign-in of an earlier connection.
+    init(server: RemoteServer, secret: String, cookies: [HTTPCookie] = []) {
         self.server = server
         self.secret = secret
         super.init()
@@ -58,8 +59,15 @@ final class RemoteClient: NSObject, URLSessionTaskDelegate {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 15
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        cookies.forEach { configuration.httpCookieStorage?.setCookie($0) }
+        cookieStorage = configuration.httpCookieStorage
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }
+
+    private var cookieStorage: HTTPCookieStorage?
+    var cookies: [HTTPCookie] { cookieStorage?.cookies ?? [] }
+
+    func isSameWayIn(_ server: RemoteServer, _ secret: String) -> Bool { self.server.reaches(server) && self.secret == secret }
 
     /// A request on a session that was told to stop is an exception that ends the app. So it is only told
     /// so when nobody uses it anymore.

@@ -62,6 +62,8 @@ struct TorrentTableView: View {
                 columnCustomization = storedColumns
                 model.adaptSort(to: look)
             }
+            // The table stays when the window goes to another computer.
+            .onChange(of: ObjectIdentifier(model)) { model.adaptSort(to: look) }
             .onChange(of: columnCustomization) { if isPacked { storedColumns = columnCustomization } }
     }
 
@@ -84,14 +86,14 @@ struct TorrentTableView: View {
                 numberColumns
                 hiddenColumns
             } rows: { rows }
-            .modifier(TorrentListStyle(striped: alternatingRows, isPacked: packing) { model.torrentClicked() })
+            .modifier(TorrentListStyle(striped: alternatingRows, list: ObjectIdentifier(model), isPacked: packing) { model.torrentClicked() })
         case .expanded:
             Table(of: Torrent.self, selection: $model.selection, sortOrder: $model.torrentSort, columnCustomization: $columnCustomization) {
                 expandedColumns
                 numberColumns
                 hiddenColumns
             } rows: { rows }
-            .modifier(TorrentListStyle(striped: alternatingRows, isPacked: packing) { model.torrentClicked() })
+            .modifier(TorrentListStyle(striped: alternatingRows, list: ObjectIdentifier(model), isPacked: packing) { model.torrentClicked() })
         }
     }
 
@@ -353,6 +355,7 @@ struct TorrentTableView: View {
 /// The same for both looks.
 private struct TorrentListStyle: ViewModifier {
     let striped: Bool
+    let list: AnyHashable
     let isPacked: Binding<Bool>
     let clicked: () -> Void
 
@@ -360,7 +363,7 @@ private struct TorrentListStyle: ViewModifier {
         content
             .tableStyle(.bordered(alternatesRowBackgrounds: striped))
             .font(.callout)
-            .compactTable(growing: "Name", rowHeight: 22, isPacked: isPacked, rowClicked: clicked)
+            .compactTable(growing: "Name", rowHeight: 22, list: list, isPacked: isPacked, rowClicked: clicked)
     }
 }
 

@@ -16,8 +16,6 @@ struct SwiftTorrentApp: App {
         // One window: it shows the one session, and links opened in a browser belong in it.
         Window("SwiftTorrent", id: Self.mainWindow) {
             ContentView()
-                // Another computer's torrents are a new window content, not a change to this one.
-                .id(ObjectIdentifier(servers.current))
                 .modifier(ServerDialogs(servers: servers))
                 .modifier(Lockable(model: model))
                 .environment(servers.current)
