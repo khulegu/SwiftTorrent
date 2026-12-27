@@ -17,6 +17,8 @@ final class Servers {
     var isSwitching = false
 
     @ObservationIgnored private let local: AppModel
+    /// The last connection to each server that was shown, so that it is there at once the next time.
+    @ObservationIgnored private var earlier: [RemoteServer.ID: RemoteEngine] = [:]
     private static let listKey = "remoteServers", currentKey = "currentServer"
 
     init(local: AppModel) {
@@ -34,8 +36,10 @@ final class Servers {
     /// nil shows this Mac.
     func show(_ server: RemoteServer?) {
         let before = current.remote?.server, left = current.leave()
+        if let old = current.remote { earlier[old.server.id] = old }
         if let server {
-            current = AppModel(remote: RemoteEngine(server: server, secret: Keychain.password(server.keychainItem) ?? "", parser: local.engine), local: local)
+            let engine = RemoteEngine(server: server, secret: Keychain.password(server.keychainItem) ?? "", parser: local.engine, after: earlier[server.id])
+            current = AppModel(remote: engine, local: local)
         } else {
             current = local
         }
@@ -54,6 +58,7 @@ final class Servers {
 
     func remove(_ server: RemoteServer) {
         if currentServer?.id == server.id { show(nil) }
+        earlier[server.id] = nil
         list.removeAll { $0.id == server.id }
         Keychain.setPassword("", for: server.keychainItem)
         store()

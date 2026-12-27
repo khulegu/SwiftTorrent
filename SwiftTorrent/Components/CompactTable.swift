@@ -7,12 +7,13 @@ extension View {
     /// Use it with the `bordered` table style. SwiftUI sets the style again at every resize, and the
     /// margins of `inset` would make the columns jump.
     /// - Parameter growing: the title of the column that gets the room the others leave.
+    /// - Parameter list: another value means other rows, and the table goes back to the top, or to its selected row.
     /// - Parameter rowClicked: a plain click on any row, also on one that is selected already.
     /// - Parameter isPacked: set to true once the table is packed. AppKit squeezes or stretches the columns of
     ///   a new table before that, so only then the widths can be put back, and saved.
-    func compactTable(growing: String, rowHeight: CGFloat = 20, isPacked: Binding<Bool>? = nil, rowClicked: (() -> Void)? = nil) -> some View {
+    func compactTable(growing: String, rowHeight: CGFloat = 20, list: AnyHashable? = nil, isPacked: Binding<Bool>? = nil, rowClicked: (() -> Void)? = nil) -> some View {
         environment(\.defaultMinListRowHeight, rowHeight)
-            .background(CompactTable(rowHeight: rowHeight, growing: growing, isPacked: isPacked, rowClicked: rowClicked))
+            .background(CompactTable(rowHeight: rowHeight, growing: growing, list: list, isPacked: isPacked, rowClicked: rowClicked))
     }
 }
 
@@ -20,6 +21,7 @@ extension View {
 private struct CompactTable: NSViewRepresentable {
     let rowHeight: CGFloat
     let growing: String
+    let list: AnyHashable?
     let isPacked: Binding<Bool>?
     let rowClicked: (() -> Void)?
 
@@ -30,6 +32,7 @@ private struct CompactTable: NSViewRepresentable {
         view.growing = growing
         view.rowClicked = rowClicked
         view.isPacked = isPacked
+        view.list = list
         view.needsLayout = true
         // The widths were put back in this same update.
         if isPacked?.wrappedValue == true, !view.hasWidthsBack {
@@ -44,6 +47,10 @@ private struct CompactTable: NSViewRepresentable {
         var rowClicked: (() -> Void)?
         var isPacked: Binding<Bool>?
         var hasWidthsBack = false
+        var list: AnyHashable? {
+            // The rows change after this view.
+            didSet { if oldValue != nil, list != oldValue { DispatchQueue.main.async { [weak self] in self?.showStart() } } }
+        }
         private var clicks: Any?
         private weak var table: NSTableView?
         /// The room and the number of columns at the last fit.
@@ -171,6 +178,12 @@ private struct CompactTable: NSViewRepresentable {
             }
         }
 
+        private func showStart() {
+            guard let table, let scroll = table.enclosingScrollView else { return }
+            scroll.scrollToTop()
+            if let row = table.selectedRowIndexes.first { table.scrollRowToVisible(row) }
+        }
+
         private static func showStart(of scroll: NSScrollView) {
             let clip = scroll.contentView, start = -scroll.contentInsets.left
             guard clip.bounds.minX > start else { return }
@@ -189,5 +202,13 @@ private struct CompactTable: NSViewRepresentable {
             }
             return nil
         }
+    }
+}
+
+extension NSScrollView {
+    func scrollToTop() {
+        // The clip view's own inset, because that one also counts the titles above a table.
+        contentView.scroll(to: NSPoint(x: contentView.bounds.minX, y: -contentView.contentInsets.top))
+        reflectScrolledClipView(contentView)
     }
 }

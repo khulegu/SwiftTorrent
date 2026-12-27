@@ -324,6 +324,7 @@ final class AppModel {
                 self.leaving = self.removal?.torrents ?? []
             }
         }
+        if remote.isFromMemory { engineChanged() }
         remote.start()
     }
 

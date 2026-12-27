@@ -83,10 +83,28 @@ final class RemoteEngine: TorrentEngine {
     private var metadataFiles: [String: String] = [:]
     private var metadataTasks: [String: Task<Void, Never>] = [:]
 
-    init(server: RemoteServer, secret: String, parser: TorrentEngine) {
+    /// - Parameter old: the last connection to this server. Its torrents show at once, until the server has told what changed.
+    init(server: RemoteServer, secret: String, parser: TorrentEngine, after old: RemoteEngine? = nil) {
         self.server = server
-        self.client = RemoteClient(server: server, secret: secret)
+        let old = old.flatMap { !$0.version.isEmpty && $0.client.isSameWayIn(server, secret) ? $0 : nil }
+        self.client = RemoteClient(server: server, secret: secret, cookies: old?.client.cookies ?? [])
         self.parser = parser
+        if let old { remember(old) }
+    }
+
+    /// From an earlier connection, and not yet compared with the server.
+    private(set) var isFromMemory = false
+
+    private func remember(_ old: RemoteEngine) {
+        isFromMemory = true
+        (version, kind, apiVersion, preferences) = (old.version, old.kind, old.apiVersion, old.preferences)
+        (answerID, fields, byHash, hashes, order) = (old.answerID, old.fields, old.byHash, old.hashes, old.order)
+        (serverState, categories, tags, trackers, trackersByHash) = (old.serverState, old.categories, old.tags, old.trackers, old.trackersByHash)
+        // What it still has to send isn't in any answer yet.
+        needsEverything = old.needsEverything || old.worker != nil
+        // Without the peers and files of then.
+        old.details.keys.forEach(rebuild)
+        publish()
     }
 
     // MARK: - Connection
@@ -98,8 +116,7 @@ final class RemoteEngine: TorrentEngine {
             while !Task.isCancelled, let self {
                 let wait: Double
                 do {
-                    if self.status != .connected { try await self.connect() }
-                    try await self.refresh()
+                    if self.status == .connected { try await self.refresh() } else { try await self.begin() }
                     failures = 0
                     wait = min(max(Double(self.number(self.serverState["refresh_interval"])) / 1000, 1), 5)
                 } catch {
@@ -150,27 +167,51 @@ final class RemoteEngine: TorrentEngine {
         start()
     }
 
+    /// The first answer with torrents. After an earlier connection the sign-in may still be good, and then this is all it takes.
+    @MainActor
+    private func begin() async throws {
+        if isFromMemory {
+            do {
+                try await update()
+                status = .connected
+                try await showNews()
+                // They may have been changed meanwhile.
+                if let new = try? await client.object("app/preferences") { preferences = new }
+                return
+            } catch let error as RemoteError where error.isRefusal || error == .needsSignIn {}
+        }
+        try await connect(withTorrents: true)
+        try await showNews()
+    }
+
     /// Signs in and makes sure that a usable qBittorrent answers. Also used to test an address.
     @MainActor
-    func connect() async throws {
+    func connect(withTorrents: Bool = false) async throws {
         try await client.signIn()
+        // All at once: one after the other, each would be another trip to the server and back.
+        async let api = client.text("app/webapiVersion")
+        async let version = client.text("app/version")
+        async let preferences = client.object("app/preferences")
+        async let build = client.object("app/buildInfo")
+        async let torrents = withTorrents ? client.object("sync/maindata", ["rid": "0"]) : [:]
         do {
-            let api = try await client.text("app/webapiVersion")
+            let api = try await api
             apiVersion = api.split(separator: ".").compactMap { Int($0) }
             guard !apiVersion.isEmpty, apiVersion.count == api.split(separator: ".").count else { throw RemoteError.notQBittorrent }
         } catch RemoteError.refused(404, _) {
             throw RemoteError.notQBittorrent
         }
-        version = try await client.text("app/version")
-        guard supports(2, 0) else { throw RemoteError.tooOld(version) }
-        preferences = try await client.object("app/preferences")
+        self.version = try await version
+        guard supports(2, 0) else { throw RemoteError.tooOld(self.version) }
+        self.preferences = try await preferences
         // Only for the icon, so a server that doesn't answer this is fine too.
-        let build = try? await client.object("app/buildInfo")
+        let platform = text((try? await build)?["platform"])
         try Task.checkCancellation()   // `try?` would go on after the switch to another server
-        kind = RemoteKind(platform: text(build?["platform"]),
-                          paths: ["save_path", "temp_path", "file_log_path", "export_dir", "web_ui_https_cert_path"].map { text(preferences[$0]) },
+        kind = RemoteKind(platform: platform,
+                          paths: ["save_path", "temp_path", "file_log_path", "export_dir", "web_ui_https_cert_path"].map { text(self.preferences[$0]) },
                           names: [server.name, server.url?.host() ?? ""])
         answerID = 0
+        if withTorrents { apply(try await torrents) }
         status = .connected
     }
 
@@ -192,6 +233,12 @@ final class RemoteEngine: TorrentEngine {
 
     @MainActor
     private func refresh() async throws {
+        try await update()
+        try await showNews()
+    }
+
+    @MainActor
+    private func update() async throws {
         isDue = false
         let asksForAll = needsEverything
         needsEverything = false
@@ -201,6 +248,10 @@ final class RemoteEngine: TorrentEngine {
             if asksForAll { needsEverything = true }
             throw error
         }
+    }
+
+    @MainActor
+    private func showNews() async throws {
         onChange?()
         guard let focus, byHash[focus] != nil else { return }
         do {
@@ -284,7 +335,9 @@ final class RemoteEngine: TorrentEngine {
                                         "disk.queued_write_bytes": number(serverState["total_queued_size"]),
                                         "disk.queued_disk_jobs": number(serverState["queued_io_jobs"])],
                              downloadLimit: number(serverState["dl_rate_limit"]), uploadLimit: number(serverState["up_rate_limit"]))
-        if !events.isEmpty { onEvents?(events) }
+        // What happened while the window showed another server isn't news.
+        if !events.isEmpty, !isFromMemory { onEvents?(events) }
+        isFromMemory = false
     }
 
     private func publish() { torrents = order.compactMap { byHash[$0] } }
@@ -561,6 +614,8 @@ final class RemoteEngine: TorrentEngine {
                 guard !self.commands.isEmpty else { break }
                 let command = self.commands.removeFirst()
                 do {
+                    // The torrents of an earlier connection can be clicked before the new one is there.
+                    while self.status == .connecting, self.loop?.isCancelled == false { try await Task.sleep(for: .milliseconds(50)) }
                     guard self.status == .connected else {
                         unsent.append(command)
                         throw RemoteError.unreachable("There is no connection to the server at the moment.")

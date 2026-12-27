@@ -55,13 +55,26 @@ private struct PosterGrid: View {
                 }
                 .onDeleteCommand { model.requestRemoval(model.selectionSummary.ids) }
                 .onCommand(#selector(NSResponder.selectAll(_:))) { model.selection = Set(model.filteredTorrents.map(\.id)) }
+                // The wall stays when the window goes to another computer, and with it the keyboard focus.
+                .onChange(of: ObjectIdentifier(model), initial: true) { before, now in
+                    pointer.start { select($0) }
+                    guard before != now else { return }
+                    anchor = nil
+                    current = nil
+                    _ = band.end()
+                    let selected = model.selectionSummary.primary
+                    // The posters change after this.
+                    DispatchQueue.main.async {
+                        pointer.scrollView?.scrollToTop()
+                        if let selected { scroller.scrollTo(selected) }
+                    }
+                }
                 .onChange(of: model.revealCount) { if let id = model.selectionSummary.primary { scroller.scrollTo(id) } }
             }
         }
         .selectsInInactiveWindow()
         .background(Color(nsColor: .controlBackgroundColor))
         .background(TileMarker(id: nil, pointer: pointer))
-        .onAppear { pointer.start { select($0) } }
         .onDisappear { pointer.stop() }
         .safeAreaInset(edge: .top, spacing: 0) { PostersOffBar() }
     }
@@ -191,7 +204,7 @@ private final class WallPointer {
     var scrollView: NSScrollView? { markers.allObjects.lazy.compactMap { $0.window == nil ? nil : $0.enclosingScrollView }.first }
 
     func start(_ select: @escaping (Torrent.ID?) -> Void) {
-        guard monitor == nil else { return }
+        stop()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
             if let self, event.type == .rightMouseDown || event.modifierFlags.contains(.control), let window = event.window, window.attachedSheet == nil,
                // The posters go on under the toolbar.

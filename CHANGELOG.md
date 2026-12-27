@@ -4,6 +4,9 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- Switching between servers is faster. A server you looked at before shows its list at once and then asks only for what
+  changed, and the window is no longer built again. The first connection is faster too. If a server doesn't answer, you
+  see its last list, with a line above it that says so.
 - In the poster view, drag from the space between the posters to select with a rectangle. With Shift it adds to the
   selection, with Command it turns posters on and off. It scrolls when you go above or below the window.
 - In the poster view, a right click works on any poster, also on one that isn't selected. Its menu is always for that

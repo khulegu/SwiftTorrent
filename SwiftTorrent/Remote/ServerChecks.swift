@@ -64,7 +64,7 @@ extension Servers {
     }
 }
 
-private extension RemoteServer {
+extension RemoteServer {
     /// The same way in, whatever the name and the icon are.
     func reaches(_ other: RemoteServer) -> Bool {
         var other = other
