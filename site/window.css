@@ -1,0 +1,40 @@
+/* The page itself, and the looks that more than one drawing uses (.tbx). Every other drawing brings its own style. */
+:root{--ink:#f1f0f5;--dim:#a3a1af;--panel:#212127;--line:#34343d}*{box-sizing:border-box}
+body{margin:0;background:#17171b;color:var(--ink);font:14px/1.45 -apple-system,system-ui,sans-serif}
+h2{font-size:22px;margin:0 0 4px}h3{font-size:17px;margin:0 0 12px}h4{font-size:15px;margin:0 0 2px}p{margin:0}
+code{font:12px ui-monospace,Menlo,monospace;color:var(--dim);margin-right:12px;display:inline-block}
+.badge{font-size:12px;font-weight:500;background:#4a7dff;color:#fff;border-radius:9px;padding:2px 9px;margin-left:10px;text-decoration:none;vertical-align:3px}
+
+.tbx{margin-top:18px;--w:#fff;--bg:#fff;--sd:#ececee;--fg:#1d1d1f;--sub:#6b6b72;--z:#b5b5ba;--ln:#0000001a;--alt:#0000000b;--box:#0000000f;--trk:#0000001c;--blue:#1e72d6;--red:#d0312b}
+.tbx.dark{--w:#1e1e20;--bg:#1e1e20;--sd:#2b2928;--fg:#ececef;--sub:#a0a0a8;--z:#66666c;--ln:#ffffff1c;--alt:#ffffff0b;--box:#ffffff17;--trk:#ffffff24;--blue:#2f80e6;--red:#ff6961}
+.tbx button,.tbx input,.tbx select{font:inherit;color:inherit}.tbx button{border:0;background:none;padding:0;cursor:pointer;text-align:left}.tbx :is(button,input,select):focus-visible{outline:2px solid #4a7dff;outline-offset:2px}
+.tbx i,.tbx em{font-style:normal}.tbx svg{flex:none;display:block}
+/* the choices above a drawing */
+.tbx .b0{display:flex;gap:12px 16px;align-items:center;flex-wrap:wrap;margin:0 0 14px;color:var(--dim)}.tbx .b0 label{display:flex;gap:8px;align-items:center}.tbx .b0 input{accent-color:#4a7dff}
+.sg{display:inline-flex;background:#101013;border-radius:9px;padding:3px}.sg button{font:inherit;border:0;background:none;cursor:pointer;padding:4px 11px!important;border-radius:7px;color:var(--dim)}.sg .on{background:#3b3b46;color:#fff}
+/* a window */
+.tbx .stg{border-radius:16px;padding:24px;overflow:auto;background:linear-gradient(135deg,#a9c9ee,#c5b3ee);display:grid;place-items:center}.tbx.dark .stg{background:#3a4256}.tbx .fit{position:relative}
+.tbx .win{transform-origin:0 0;height:668px;display:grid;grid-template:minmax(0,1fr)/200px minmax(0,1fr);border-radius:16px;overflow:hidden;background:var(--w);color:var(--fg);box-shadow:0 0 0 1px #0004,0 24px 60px #0007;font:13px/1.3 -apple-system,system-ui,sans-serif;user-select:none}
+.tbx aside{background:var(--sd);border-right:1px solid var(--ln);padding:16px 10px;color:var(--sub)}.tbx .tl{display:flex;gap:8px;padding:0 6px 14px}.tbx .tl i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.tbx .tl i+i{background:#febc2e}.tbx .tl i+i+i{background:#28c840}
+.tbx .srv{display:flex;align-items:center;gap:6px;background:var(--box);border-radius:7px;padding:5px 10px;font-weight:500;color:var(--fg)}.tbx h6{font-size:11.5px;margin:14px 5px 4px}.tbx .si{display:flex;gap:9px;align-items:center;height:28px;padding:0 9px;border-radius:7px;color:var(--fg)}.tbx .si svg{color:var(--blue)}.tbx .si.on{background:var(--box);font-weight:500}.tbx .si small{margin-left:auto;color:var(--sub);font-weight:400}
+.tbx section{display:grid;grid-template-rows:52px minmax(0,1fr) 27px;min-width:0}.tbx header{display:flex;gap:10px;align-items:center;padding:0 10px 0 20px}.tbx header b{flex:1;font-size:15px;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}.tbx header b small{display:block;font-size:11px;font-weight:400;line-height:1.25;color:var(--sub)}
+.tbx .cp{display:flex;align-items:center;height:34px;border-radius:17px;padding:0 4px;background:var(--box)}.tbx .cp :is(i,button){width:32px;height:26px;border-radius:13px;display:grid;place-items:center}.tbx .cp .on{background:var(--box)}.tbx .cp button:disabled{opacity:.35;cursor:default}.tbx .fi{gap:7px;padding:0 14px;width:180px;color:var(--sub);white-space:nowrap}
+.tbx footer{display:flex;gap:16px;align-items:center;border-top:1px solid var(--ln);padding:0 14px;font-size:12px;color:var(--sub)}.tbx footer span:first-of-type{margin-left:auto}
+/* the list: rows of 22 points, gaps of 8 between the columns */
+.tbx .t{display:grid;grid-template-rows:26px minmax(0,1fr);min-width:0;min-height:0;font-size:12px;font-variant-numeric:tabular-nums}.tbx .bd{overflow:auto;scrollbar-width:none;display:flex;flex-direction:column;padding-top:4px}.tbx .h,.tbx .r{display:grid;grid-template-columns:var(--c);gap:0 8px;align-items:center;padding:0 12px}
+.tbx .h{border-bottom:1px solid var(--ln);font-size:11px;color:var(--sub)}.tbx .h button{display:flex;gap:4px;align-items:center;white-space:nowrap;height:100%}.tbx .h .by{color:var(--fg);font-weight:600}.tbx .h .rt.by svg{order:-1}.tbx .rt{gap:3px!important;justify-content:flex-end;text-align:right}
+.tbx .r{height:22px;flex:none;position:relative}.tbx .r>span{display:flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;height:100%}.tbx .nm{overflow:hidden;text-overflow:ellipsis;min-width:0;white-space:nowrap}.tbx .d{color:var(--sub)}.tbx .off{color:var(--sub)}.tbx .r:not(.on):hover{background:var(--alt)}
+.tbx .gr{flex:none}.tbx .gr .r:nth-child(even){background:var(--alt)}.tbx .g{display:flex!important;gap:7px;align-items:center;height:30px;flex:none;padding:6px 14px 0!important;font-weight:600;font-size:12px;width:100%}.tbx .g small{font-weight:400;font-size:11.5px;color:var(--sub)}.tbx .g svg{color:var(--sub)}
+.tbx .on.r:before{content:"";position:absolute;inset:0;background:#2a5db8}.tbx .on.r>span{position:relative}.tbx .on.r *{color:#fff!important}
+/* the table in the two looks (clTable) */
+.clt.t{overflow-x:auto;scrollbar-width:none}.clt .h,.clt .r{padding:0 6px!important}.clt .r>span:not(.rt){gap:6px}.clt .h,.clt .bd{min-width:var(--min)}.clt .nm{flex:0 1 auto}.clt .r>span>svg:first-child{margin:0 1px}
+/* the progress bar, and the one with the state in it (.sb) */
+.tbx .nb{position:relative;display:block;width:100%;height:14px;border-radius:4px;overflow:hidden;background:var(--trk);font-size:10px;--fill:var(--blue)}.tbx .nb:is(.k-stop,.k-queue){--fill:#73737b}.tbx .nb.k-error{--fill:#d0312b}.tbx .nb i{position:absolute;inset:0 auto 0 0;background:var(--fill)}.tbx .nb em{position:absolute;inset:0;text-align:center;line-height:14px;color:var(--fg)}.tbx .nb .w{color:#fff}
+.tbx .nb.sb{height:16px;font-size:10.5px}.tbx .nb.sb em{white-space:nowrap;display:flex;justify-content:space-between;line-height:16px;padding:0 6px}.tbx .nb.sb b{font-weight:400}.tbx .nb.pale i{opacity:.26}
+.tbx .on.r .nb{background:#ffffff4d}.tbx .on.r .nb i{background:#fff}.tbx .on.r .nb .w,.tbx .on.r .nb .w *{color:#2a5db8!important}.tbx .on.r .nb.sb{background:#ffffff38}.tbx .on.r .nb.pale i{opacity:0}
+/* the three signs that move */
+@keyframes gmove{0%,55%,100%{transform:none;opacity:1}24%{transform:translateX(3px);opacity:0}24.1%{transform:translateX(-8px);opacity:0}}@keyframes gturn{to{transform:rotate(360deg)}}@keyframes mgw{0%,70%,100%{opacity:.15}30%{opacity:1}}
+.tbx.move .g-move .go{animation:gmove 2s ease-in-out infinite}.tbx.move .g-check .go{animation:gturn 2s linear infinite;transform-origin:8px 8px}.tbx.move .mg .w2{animation:mgw 1.6s ease-in-out infinite}.tbx.move .mg .w1{animation:mgw 1.6s ease-in-out .3s infinite backwards}
+@media(prefers-reduced-motion:reduce){.tbx .go,.mg *{animation:none!important}}
+/* the first thing in a card needs no space above it */
+.card>style+*,.card>style+style+*{margin-top:0!important}.bar0{padding-top:0!important}

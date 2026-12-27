@@ -107,6 +107,11 @@ SwiftTorrent/
 QuickLookExtension/               # Space on a .torrent file in Finder: its own small reader and view
 ```
 
+## The web page
+
+`site/` is the app's web page: plain files that any web server can give out. It isn't online yet. It is made in the
+design document ("Web page"), and `tools/site.py` there writes this folder, so change it there and not here.
+
 ## Engine
 
 `AppModel` talks to the `TorrentEngine` protocol; the live implementation is
