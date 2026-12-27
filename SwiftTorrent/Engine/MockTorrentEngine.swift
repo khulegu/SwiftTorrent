@@ -124,9 +124,10 @@ final class MockTorrentEngine: TorrentEngine {
 
     func inspect(_ source: String, isFile: Bool) -> AddInspection? {
         guard isFile || source.lowercased().hasPrefix("magnet:") else { return nil }
-        let files = isFile ? ["Episode 1.mkv", "Episode 1.srt", "Cover.jpg", "Info.nfo", "Extras.zip"].enumerated().map {
-            AddFile(path: "Sample/\($1)", size: Int64(900_000_000 / ($0 * 400 + 1)))
-        } : []
+        let languages = "ara bul chi hrv cze dan dut eng est fin fre ger gre heb hun ice ind ita jpn kor lav lit may nob pol por rum rus spa swe tur vie".split(separator: " ")
+        let names = source.contains("Season") ? (1...6).flatMap { ["Show.S01E0\($0).mkv", "Show.S01E0\($0).en.srt"] } + ["Show.nfo"]
+            : source.contains("Single") ? ["Single.iso"] : ["Film.2015.1080p.mp4"] + languages.map { "Subs/\($0).srt" } + ["Poster.jpg", "Read me.txt"]
+        let files = isFile ? names.enumerated().map { AddFile(path: "Sample/\($1)", size: Int64(1_900_000_000 / ($0 * 400 + 1))) } : []
         // A file named after a torrent in the list is that torrent, with two new trackers.
         let name = ((source as NSString).lastPathComponent as NSString).deletingPathExtension
         if isFile, let torrent = torrents.first(where: { $0.name.hasPrefix(name) }) {

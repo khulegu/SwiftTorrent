@@ -6,10 +6,12 @@ import UniformTypeIdentifiers
 struct FileIcon: View {
     let name: String
     var isDirectory = false
+    /// For a group of files instead of one.
+    var kind: FileKind?
     @Environment(\.backgroundProminence) private var backgroundProminence
 
     var body: some View {
-        let kind = isDirectory ? FileKind.folder : FileKind(fileName: name)
+        let kind = kind ?? (isDirectory ? .folder : FileKind(fileName: name))
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
         Image(systemName: kind.symbol)
             .font(.system(size: 8.5, weight: .medium))
