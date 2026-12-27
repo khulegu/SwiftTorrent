@@ -4,6 +4,12 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- In the poster view, drag from the space between the posters to select with a rectangle. With Shift it adds to the
+  selection, with Command it turns posters on and off. It scrolls when you go above or below the window.
+- In the poster view, a right click works on any poster, also on one that isn't selected. Its menu is always for that
+  torrent.
+- A finished torrent that nobody downloads from right now says "Seeding", not "Stalled (UP)", as in qBittorrent. The
+  filter Stalled Uploading still finds these.
 - The list has two looks. Minimal has long names and fewer columns: the state is in the progress bar, and there is one
   speed. The technical part of a name, such as `1080p.WEB.H264` or `[FitGirl Repack]`, is grey and gives way first when
   there is little room. Expanded is the list as it was, with every number. Choose in Settings > Interface; each look keeps

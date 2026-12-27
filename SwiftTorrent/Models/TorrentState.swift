@@ -24,8 +24,8 @@ enum TorrentState: String, CaseIterable, Identifiable {
         case .downloadingMetadata: "Downloading metadata"
         case .downloading: "Downloading"
         case .stalledDownloading: "Stalled (DL)"
-        case .uploading: "Seeding"
-        case .stalledUploading: "Stalled (UP)"
+        // Also while nobody takes anything, as in qBittorrent. The filter Stalled Uploading finds those.
+        case .uploading, .stalledUploading: "Seeding"
         case .pausedDownload: "Stopped"
         case .pausedUpload: "Completed"
         case .queuedDownload: "Queued (DL)"
@@ -37,11 +37,11 @@ enum TorrentState: String, CaseIterable, Identifiable {
         }
     }
 
-    /// For the bar of the Minimal table. A full bar already says that a stalled torrent is one that uploads.
+    /// For the bar of the Minimal table. A full bar already says that a queued torrent is one that uploads.
     var shortName: String {
         switch self {
         case .downloadingMetadata: "Metadata"
-        case .stalledDownloading, .stalledUploading: "Stalled"
+        case .stalledDownloading: "Stalled"
         case .queuedDownload, .queuedUpload: "Queued"
         default: displayName
         }

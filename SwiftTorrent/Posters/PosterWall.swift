@@ -27,20 +27,25 @@ private struct PosterGrid: View {
     @State private var anchor: Torrent.ID?
     @State private var current: Torrent.ID?
     @State private var pointer = WallPointer()
+    @State private var band = WallBand()
+    @GestureState private var isBanding = false
     @FocusState private var isFocused: Bool
-
-    static let tileWidth: CGFloat = 128, spacing: CGFloat = 8, margin: CGFloat = 14
 
     var body: some View {
         GeometryReader { area in
-            let columns = max(1, Int((area.size.width - 2 * Self.margin + Self.spacing) / (Self.tileWidth + Self.spacing)))
+            let columns = WallLayout.columns(in: area.size.width)
             ScrollViewReader { scroller in
                 ScrollView {
-                    PosterTiles(columns: columns, pointer: pointer, click: click)
-                        .padding(Self.margin)
+                    PosterTiles(columns: columns, pointer: pointer, band: band, click: click)
+                        .padding(WallLayout.margin)
                         .frame(maxWidth: .infinity, minHeight: area.size.height, alignment: .top)
-                        .background { Color.clear.contentShape(.rect).onTapGesture { model.selection = []; isFocused = true } }
+                        .background { space }
+                        .overlay(alignment: .topLeading) { BandRectangle(band: band) }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WallBand.space)) } action: { band.content = $0 }
                 }
+                .coordinateSpace(.named(WallBand.space))
+                .onChange(of: columns, initial: true) { band.columns = columns }
+                .onChange(of: area.size.height, initial: true) { band.visibleHeight = area.size.height }
                 .focusable()
                 .focusEffectDisabled()
                 .focused($isFocused)
@@ -59,6 +64,33 @@ private struct PosterGrid: View {
         .onAppear { pointer.start { select($0) } }
         .onDisappear { pointer.stop() }
         .safeAreaInset(edge: .top, spacing: 0) { PostersOffBar() }
+    }
+
+    /// Between and around the posters. It stays while the wall scrolls, so a drag that began here goes on.
+    private var space: some View {
+        Color.clear.contentShape(.rect)
+            .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named(WallBand.space))
+                .updating($isBanding) { _, isBanding, _ in isBanding = true }
+                .onChanged { band.move(from: $0.startLocation, to: $0.location, in: model, pointer.scrollView) })
+            .simultaneousGesture(SpatialTapGesture(count: 2).onEnded { tap in tile(at: tap.location).map(model.doubleClick) })
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                if let id = tile(at: tap.location) { click(id) } else { model.selection = []; isFocused = true }
+            })
+            // Not at the end of the gesture, which doesn't come when something breaks the drag off.
+            .onChange(of: isBanding) { if !isBanding { endBand() } }
+    }
+
+    private func tile(at point: CGPoint) -> Torrent.ID? {
+        let torrents = model.filteredTorrents
+        return band.layout.index(at: point, of: torrents.count).map { torrents[$0].id }
+    }
+
+    private func endBand() {
+        guard let picked = band.end() else { return }
+        isFocused = true
+        model.selection = picked
+        anchor = model.selectionSummary.primary
+        current = anchor
     }
 
     private func click(_ id: Torrent.ID) {
@@ -117,12 +149,14 @@ private struct PosterTiles: View {
     @Environment(AppModel.self) private var model
     let columns: Int
     let pointer: WallPointer
+    let band: WallBand
     let click: (Torrent.ID) -> Void
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: PosterGrid.tileWidth), spacing: PosterGrid.spacing), count: columns), spacing: 10) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: PosterTile.size.width), spacing: WallLayout.spacing), count: columns),
+                  spacing: WallLayout.rowSpacing) {
             ForEach(model.filteredTorrents) { torrent in
-                PosterTile(torrent: torrent, poster: PosterStore.shared.poster(for: torrent), isSelected: model.selection.contains(torrent.id))
+                PosterTile(torrent: torrent, poster: PosterStore.shared.poster(for: torrent), isSelected: (band.picked ?? model.selection).contains(torrent.id))
                     .background(TileMarker(id: torrent.id, pointer: pointer))
                     .draggable(TorrentDrag(id: torrent.id))
                     .simultaneousGesture(TapGesture(count: 2).onEnded { model.doubleClick(torrent.id) })
@@ -154,6 +188,8 @@ private final class WallPointer {
 
     func add(_ marker: TileMarker.Marker) { markers.add(marker) }
 
+    var scrollView: NSScrollView? { markers.allObjects.lazy.compactMap { $0.window == nil ? nil : $0.enclosingScrollView }.first }
+
     func start(_ select: @escaping (Torrent.ID?) -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
@@ -161,7 +197,11 @@ private final class WallPointer {
                // The posters go on under the toolbar.
                event.locationInWindow.y < window.contentLayoutRect.maxY {
                 let under = self.markers(at: event.locationInWindow, in: window)
-                if !under.isEmpty, !ListCover.isAt(event.locationInWindow, in: window) { select(under.lazy.compactMap(\.id).first) }
+                if !under.isEmpty, !ListCover.isAt(event.locationInWindow, in: window) {
+                    select(under.lazy.compactMap(\.id).first)
+                    // Or the menu opens as it was for the torrents selected before.
+                    window.contentView?.layoutSubtreeIfNeeded()
+                }
             }
             return event
         }
@@ -185,7 +225,7 @@ private final class WallPointer {
 
     func markers(at point: NSPoint, in window: NSWindow?) -> [TileMarker.Marker] {
         guard let window else { return [] }
-        return markers.allObjects.filter { $0.window === window && $0.visibleRect.contains($0.convert(point, from: nil)) }
+        return markers.allObjects.filter { $0.window === window && $0.shows(point) }
     }
 }
 
@@ -269,8 +309,10 @@ private struct PosterButtons: ViewModifier {
     }
 }
 
-private struct PosterTile: View {
+struct PosterTile: View {
     static let posterWidth: CGFloat = 108, margin: CGFloat = 8
+    /// All the same, so that the wall knows where each one is.
+    static let size = CGSize(width: 128, height: 222)
 
     let torrent: Torrent
     let poster: Poster?
@@ -294,11 +336,12 @@ private struct PosterTile: View {
                 .clipShape(.capsule)
                 .padding(.top, 2)
         }
-        .frame(width: 112)
+        .frame(width: Self.size.width - 2 * Self.margin, height: Self.size.height - 2 * Self.margin)
+        // Without the space around it, where a drag draws the rectangle. The box of a selected one moves the torrent.
+        .contentShape(.rect)
         .padding(Self.margin)
         .background(isSelected ? AnyShapeStyle(Color.accentColor.opacity(0.18)) : AnyShapeStyle(.clear), in: shape)
         .overlay { if isSelected { shape.strokeBorder(Color.accentColor, lineWidth: 2) } }
-        .contentShape(shape)
         .help(torrent.name)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
