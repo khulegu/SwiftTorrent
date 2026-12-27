@@ -6,7 +6,7 @@ import Foundation
 ///
 /// First from the front, at a word like 1080p: films, series, anime, music. Then from the end, at a tag like
 /// "(Digital)", "[GOG]" or "-CODEX": games, programs, books, comics. The same rule is in the design document, in
-/// `Changes/cut.js`, where it was tested with lists of names. Change both together.
+/// `Design/names.js`, where it was tested with lists of names. Change both together.
 enum NameParts {
     /// The start of the name that says what it is.
     @MainActor
