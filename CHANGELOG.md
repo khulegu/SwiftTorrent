@@ -170,7 +170,6 @@ What changed for the people who use the app, newest first.
 - The file lists show a coloured icon for every kind of file: videos, music, pictures, subtitles,
   text, archives and disc images. The Add dialog has them too.
 - A right click selects the row under it, without a border around it.
-- SwiftTorrent looks for new versions and installs them.
 - The About window shows the licenses of what the app is built with.
 
 ## Before 0.0.1

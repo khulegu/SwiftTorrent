@@ -78,6 +78,12 @@ if [[ "${ALLOW_UNTAGGED:-0}" != "1" ]]; then
     "This commit isn't tagged v$VERSION. Run scripts/new-version.sh first, or set ALLOW_UNTAGGED=1 for a test."
 fi
 
+# "## 1.2.0 (date)" up to the next version. A test build can have its notes still under "## Unreleased".
+notes() { awk -v v="$1" '/^## /{on = ($2 == v); next} on' CHANGELOG.md; }
+NOTES="$(notes "$VERSION")"
+[[ -n "${NOTES//[[:space:]]/}" || "${ALLOW_UNTAGGED:-0}" != "1" ]] || NOTES="$(notes Unreleased)"
+[[ -n "${NOTES//[[:space:]]/}" ]] || die "CHANGELOG.md says nothing about $VERSION."
+
 [[ "$DEVID" == *"($TEAM_ID)" ]] || die "Refusing to sign with '$DEVID': it is not team $TEAM_ID."
 
 echo "identity : $DEVID"
@@ -168,9 +174,7 @@ xcrun stapler validate "$DMG"
 
 # --- 6. the list of versions ----------------------------------------------
 bold "Writing appcast.xml"
-# "## 1.2.0 (date)" up to the next version.
-awk -v v="$VERSION" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > "$UPDATE_DIR/SwiftTorrent.md"
-[[ -n "$(tr -d '[:space:]' < "$UPDATE_DIR/SwiftTorrent.md")" ]] || die "CHANGELOG.md says nothing about $VERSION."
+printf '%s\n' "$NOTES" > "$UPDATE_DIR/SwiftTorrent.md"
 "$SPARKLE_BIN/generate_appcast" --account "$SPARKLE_ACCOUNT" --embed-release-notes --maximum-deltas 0 \
   --download-url-prefix "$RELEASES/download/v$VERSION/" "$UPDATE_DIR"
 grep -q 'sparkle:edSignature=' "$UPDATE_DIR/appcast.xml" || die "The update isn't signed: is the update key in the keychain?"
