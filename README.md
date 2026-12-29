@@ -117,8 +117,8 @@ QuickLookExtension/               # Space on a .torrent file in Finder: its own 
 
 ## The web page
 
-`site/` is the app's web page: plain files that any web server can give out. It isn't online yet. A
-tool outside this repository writes this folder, so a change made here is lost the next time.
+`site/` is the app's web page, https://swifttorrent.khulegu.com: plain files on a Cloudflare Worker,
+published with `wrangler deploy` (see `wrangler.jsonc`). A tool outside this repository writes this folder, so a change made here is lost the next time.
 
 ## Engine
 

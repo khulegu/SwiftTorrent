@@ -23,6 +23,9 @@ Vendor/
 dist/
 .deps-build/
 
+# Cloudflare's tool
+.wrangler/
+
 # Claude Code local overrides, and notes that are only for this Mac
 CLAUDE.md
 .claude/settings.local.json
