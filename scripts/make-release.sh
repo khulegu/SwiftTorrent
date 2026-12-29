@@ -37,7 +37,7 @@ BUILD_DIR="$ROOT/build"
 DIST_DIR="$ROOT/dist"
 SPARKLE_BIN="$BUILD_DIR/SourcePackages/artifacts/sparkle/Sparkle/bin"
 SPARKLE_ACCOUNT="swifttorrent"
-RELEASES="https://github.com/khulegu/swifttorrent/releases"
+RELEASES="https://github.com/khulegu/SwiftTorrent/releases"
 
 bold() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die()  { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }

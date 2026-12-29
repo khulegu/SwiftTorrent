@@ -8,6 +8,8 @@ session (add magnet/`.torrent`, live progress, files, trackers, resume-data pers
 speed limits, categories/tags), `RemoteEngine` controls a qBittorrent on another computer, and
 `MockTorrentEngine` serves sample data for previews.
 
+SwiftTorrent isn't made by the qBittorrent project.
+
 Remaining work is tracked in [BACKLOG.md](BACKLOG.md).
 
 ## Moving from qBittorrent
@@ -51,7 +53,13 @@ all, says whether each one answers, and adds, changes, sorts and removes them.
 
 ## Build & run
 
-Open in Xcode and press ⌘R:
+Once, build libtorrent, OpenSSL and Boost into `Vendor/` (see [RELEASE.md](RELEASE.md)):
+
+```sh
+scripts/build-deps.sh
+```
+
+Then open in Xcode and press ⌘R (choose your own team under Signing first):
 
 ```sh
 open SwiftTorrent.xcodeproj

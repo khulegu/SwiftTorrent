@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+- The app looks for new versions once a day and can install them by itself. Settings > App has the switches, and
+  "Check for Updates…" is in the SwiftTorrent menu.
 - Switching between servers is faster. A server you looked at before shows its list at once and then asks only for what
   changed, and the window is no longer built again. The first connection is faster too. If a server doesn't answer, you
   see its last list, with a line above it that says so.

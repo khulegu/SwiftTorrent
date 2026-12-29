@@ -70,8 +70,10 @@
 		</dict>
 	</array>
 	<!-- Updates (Sparkle). Without SUPublicEDKey the app has no updater: see RELEASE.md. -->
+	<key>SUPublicEDKey</key>
+	<string>UBL5NvElftTcJX+ZJbkYEd2oQCjLu5wl1wkoByyFD0Q=</string>
 	<key>SUFeedURL</key>
-	<string>https://github.com/khulegu/swifttorrent/releases/latest/download/appcast.xml</string>
+	<string>https://github.com/khulegu/SwiftTorrent/releases/latest/download/appcast.xml</string>
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUVerifyUpdateBeforeExtraction</key>

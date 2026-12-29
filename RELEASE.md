@@ -55,7 +55,7 @@ xcrun notarytool store-credentials QBT_NOTARY \
 
 ### 4. The key that signs updates
 
-Sparkle installs an update only if it is signed with this key. Make it once:
+Sparkle installs an update only if it is signed with this key. It was made on 2026-12-29; this is how:
 
 ```sh
 build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys --account swifttorrent
@@ -90,7 +90,7 @@ scripts/publish-release.sh
 ```
 
 A web page can always link to the newest version with
-`https://github.com/khulegu/swifttorrent/releases/latest/download/SwiftTorrent.dmg`.
+`https://github.com/khulegu/SwiftTorrent/releases/latest/download/SwiftTorrent.dmg`.
 
 Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID Application: Name (TEAMID)"`.
 
