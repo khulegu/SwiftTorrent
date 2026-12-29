@@ -33,4 +33,3 @@ Deferred work, roughly in priority order. Nothing here is broken — it's not bu
   4.4 (5.2.3 behind a proxy that hides the newer commands). No real older version was tried.
 - Removing with files from a network disk without a Trash was never tried on a real one.
 - Interactive click-test of every context-menu action and dialog.
-- The `SwiftUIIntrospect` package is no longer used by any file and can be removed.
