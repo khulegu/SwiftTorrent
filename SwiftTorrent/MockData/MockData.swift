@@ -4,13 +4,29 @@ import Foundation
 /// that returns the same models is the whole job of wiring up the backend later.
 enum MockData {
     static func make() -> (torrents: [Torrent], speedHistory: [SpeedSample]) {
-        let torrents = ([rickAndMorty(), ubuntu(), debian()] + others()).map { torrent in
+        let torrents = ([tearsOfSteel(), ubuntu(), debian()] + others()).map { torrent in
             var torrent = torrent
             torrent.pieceMap = pieceMap(progress: torrent.progress)
             torrent.availability = torrent.progress >= 1 ? 0 : 6.42
+            fillDetails(&torrent)
             return torrent
         }
         return (torrents: torrents, speedHistory: speedHistory())
+    }
+
+    /// What the General tab shows.
+    private static func fillDetails(_ torrent: inout Torrent) {
+        guard torrent.size > 0 else { return }
+        torrent.pieceLength = torrent.size > 4_000_000_000 ? 8 << 20 : 2 << 20
+        torrent.pieceCount = Int((torrent.size + torrent.pieceLength - 1) / torrent.pieceLength)
+        torrent.piecesHave = Int(Double(torrent.pieceCount) * torrent.progress)
+        torrent.createdBy = "SwiftTorrent"
+        torrent.creationDate = torrent.addedOn.addingTimeInterval(-90_000)
+        torrent.connectionsCurrent = torrent.seedsConnected + torrent.peersConnected
+        torrent.connectionsLimit = 100
+        torrent.activeTime = max(0, Int(-torrent.addedOn.timeIntervalSinceNow))
+        torrent.sessionDownloaded = torrent.downloadSpeed > 0 ? torrent.downloaded : 0
+        torrent.sessionUploaded = torrent.uploadSpeed > 0 ? torrent.uploaded : 0
     }
 
     /// QBT_MOCK_COUNT=5000 fills the list with this many, to test the speed.
@@ -29,42 +45,45 @@ enum MockData {
         }
     }
 
-    // The torrent from the reference screenshot.
-    private static func rickAndMorty() -> Torrent {
-        Torrent(
-            name: "Rick.and.Morty.S09E06.1080p.x265-ELiTE",
-            size: 468_713_472,            // 447.0 MiB
-            progress: 0.04,
+    // Only films, systems and games that everybody may share: these names are also in pictures of the app.
+    private static func tearsOfSteel() -> Torrent {
+        let name = "Tears.of.Steel.2012.2160p.WEB-DL.DDP5.1.HDR10.x265.10bit-VODO"
+        func part(_ name: String, _ size: Int64, _ progress: Double, taken: Bool = true) -> TorrentFile {
+            TorrentFile(name: name, size: size, progress: progress, priority: taken ? .normal : .skip, isDirectory: false, children: nil, isSelected: taken)
+        }
+        func folder(_ name: String, _ files: [TorrentFile], _ progress: Double, taken: Bool = true) -> TorrentFile {
+            TorrentFile(name: name, size: files.reduce(0) { $0 + $1.size }, progress: progress, priority: taken ? .normal : .skip, isDirectory: true, children: files, isSelected: taken)
+        }
+        var torrent = Torrent(
+            name: name,
+            size: 6_871_947_674,          // 6.4 GiB
+            progress: 0.38,
             state: .downloading,
             seedsConnected: 14, seedsTotal: 632,
             peersConnected: 5, peersTotal: 295,
-            downloadSpeed: 1_258_291,     // 1.2 MiB/s
-            uploadSpeed: 0,
-            eta: 357,
-            ratio: 0.0,
+            downloadSpeed: 9_017_754,     // 8.6 MiB/s
+            uploadSpeed: 419_840,
+            eta: 472,
+            ratio: 0.12,
             category: "Movies",
-            tags: [],
+            tags: ["4K"],
             addedOn: Date(timeIntervalSinceNow: -480),
             completedOn: nil,
             savePath: "/Users/me/Downloads",
             files: [
-                TorrentFile(
-                    name: "Screens", size: 27_787_264, progress: 0.0,
-                    priority: .skip, isDirectory: true,
-                    children: [
-                        TorrentFile(name: "screen01.png", size: 13_893_632, progress: 0.0, priority: .skip, isDirectory: false, children: nil, isSelected: false),
-                        TorrentFile(name: "screen02.png", size: 13_893_632, progress: 0.0, priority: .skip, isDirectory: false, children: nil, isSelected: false)
-                    ],
-                    isSelected: false
-                ),
-                TorrentFile(name: "Rick.and.Morty.S09E06.1080p.x265-ELiTE.mkv", size: 468_503_757, progress: 0.037, priority: .normal, isDirectory: false, children: nil, isSelected: true),
-                TorrentFile(name: "Rick.and.Morty.S09E06.1080p.x265-ELiTE.nfo", size: 1_229, progress: 0.0, priority: .skip, isDirectory: false, children: nil, isSelected: false)
+                part(name + ".mkv", 6_643_777_536, 0.37),
+                part("Soundtrack.flac", 221_669_376, 0.82),
+                folder("Subtitles", [part("Tears.of.Steel.en.srt", 9_830, 1), part("Tears.of.Steel.de.srt", 10_342, 1), part("Tears.of.Steel.es.srt", 9_984, 0, taken: false)], 0.67),
+                folder("Screens", [part("screen01.png", 3_145_728, 0, taken: false), part("screen02.png", 3_318_732, 0, taken: false)], 0, taken: false),
+                part("Tears.of.Steel.nfo", 4_198, 1)
             ],
             trackers: defaultTrackers(seeds: 632, leeches: 295),
             peers: samplePeers(),
-            downloaded: 18_748_538,
-            uploaded: 0
+            downloaded: 2_611_340_116,
+            uploaded: 313_360_814
         )
+        torrent.queuePosition = 0
+        return torrent
     }
 
     private static func ubuntu() -> Torrent {
@@ -124,6 +143,8 @@ enum MockData {
     /// One for each state that the three above don't have, added on different days.
     private static func others() -> [Torrent] {
         [
+            other("0ad-0.27.0-macos-aarch64.dmg", .downloading, 1_610_612_736, 0.72, days: 0.1, category: "Games", down: 3_040_870, up: 209_920, eta: 148),
+            other("Sintel.2010.Remastered.2160p.UHD.BluRay.x265.10bit.HDR-ORCA", .uploading, 2_576_980_378, 1, days: 5, category: "Movies", up: 1_468_006),
             other("Cosmos.Laundromat.2015.1080p.BluRay.x264", .stalledDownloading, 2_362_232_012, 0.09, days: 1, category: "Movies"),
             other("blender-4.3-benchmark-scenes", .queuedDownload, 15_891_378_995, 0, days: 3, category: "Software"),
             other("Agent 327, Operation Barbershop", .downloadingMetadata, 0, 0, days: 0, category: "Movies"),
@@ -137,11 +158,11 @@ enum MockData {
         ]
     }
 
-    private static func other(_ name: String, _ state: TorrentState, _ size: Int64, _ progress: Double, days: Double, category: String = "") -> Torrent {
+    private static func other(_ name: String, _ state: TorrentState, _ size: Int64, _ progress: Double, days: Double, category: String = "", down: Int64 = 0, up: Int64 = 0, eta: Int? = nil) -> Torrent {
         Torrent(
             name: name, size: size, progress: progress, state: state,
-            seedsConnected: 0, seedsTotal: 40 + Int(days), peersConnected: state == .downloadingMetadata ? 2 : 0, peersTotal: 7,
-            downloadSpeed: 0, uploadSpeed: 0, eta: nil, ratio: progress * days / 40,
+            seedsConnected: down > 0 ? 31 : 0, seedsTotal: 40 + Int(days), peersConnected: state == .downloadingMetadata ? 2 : up > 0 ? 6 : 0, peersTotal: 7,
+            downloadSpeed: down, uploadSpeed: up, eta: eta, ratio: progress * days / 40,
             category: category, tags: [], addedOn: Date(timeIntervalSinceNow: -days * 86_400), completedOn: nil,
             savePath: "/Users/me/Downloads",
             files: [TorrentFile(name: name, size: size, progress: progress, priority: .normal, isDirectory: false, children: nil, isSelected: true)],
@@ -175,19 +196,19 @@ enum MockData {
 
     private static func samplePeers() -> [Peer] {
         [
-            Peer(ip: "84.112.39.201", port: 51413, countryFlag: "🇦🇹", connection: "µTP", flags: "D X H E", client: "qBittorrent 5.2.1", progress: 1.0, downSpeed: 0, upSpeed: 312_000, downloaded: 0, uploaded: 4_812_000),
+            Peer(ip: "192.0.2.201", port: 51413, countryFlag: "🇦🇹", connection: "µTP", flags: "D X H E", client: "qBittorrent 5.2.1", progress: 1.0, downSpeed: 0, upSpeed: 312_000, downloaded: 0, uploaded: 4_812_000),
             Peer(ip: "203.0.113.44", port: 6881, countryFlag: "🇯🇵", connection: "BT", flags: "d X E", client: "Transmission 4.0.5", progress: 0.86, downSpeed: 0, upSpeed: 128_000, downloaded: 0, uploaded: 1_204_000),
-            Peer(ip: "198.51.100.12", port: 49160, countryFlag: "🇺🇸", connection: "µTP", flags: "D X H E P", client: "Deluge 2.1.1", progress: 0.42, downSpeed: 92_000, upSpeed: 0, downloaded: 980_000, uploaded: 0),
-            Peer(ip: "92.184.105.73", port: 51820, countryFlag: "🇫🇷", connection: "BT", flags: "D H E", client: "libtorrent 2.0.9", progress: 0.13, downSpeed: 41_000, upSpeed: 0, downloaded: 220_000, uploaded: 0),
-            Peer(ip: "146.70.81.5", port: 6889, countryFlag: "🇳🇱", connection: "µTP", flags: "K X E", client: "qBittorrent 4.6.7", progress: 0.0, downSpeed: 0, upSpeed: 0, downloaded: 0, uploaded: 0)
+            Peer(ip: "198.51.100.12", port: 49160, countryFlag: "🇺🇸", connection: "µTP", flags: "D X H E P", client: "Deluge 2.1.1", progress: 0.42, downSpeed: 5_410_000, upSpeed: 0, downloaded: 980_000, uploaded: 0),
+            Peer(ip: "198.51.100.73", port: 51820, countryFlag: "🇫🇷", connection: "BT", flags: "D H E", client: "libtorrent 2.0.9", progress: 0.13, downSpeed: 3_607_000, upSpeed: 0, downloaded: 220_000, uploaded: 0),
+            Peer(ip: "203.0.113.5", port: 6889, countryFlag: "🇳🇱", connection: "µTP", flags: "K X E", client: "qBittorrent 4.6.7", progress: 0.0, downSpeed: 0, upSpeed: 0, downloaded: 0, uploaded: 0)
         ]
     }
 
     private static func speedHistory() -> [SpeedSample] {
         (0..<60).map { i in
             let phase = Double(i) / 6.0
-            let download = 900_000 + Int64(700_000 * (sin(phase) + 1) / 2)
-            let upload = Int64(180_000 * (sin(phase / 1.7 + 1.2) + 1) / 2)
+            let download = 8_800_000 + Int64(3_600_000 * (sin(phase) + 1) / 2)
+            let upload = 1_500_000 + Int64(1_300_000 * (sin(phase / 1.7 + 1.2) + 1) / 2)
             return SpeedSample(secondsAgo: 59 - i, download: download, upload: upload)
         }
     }

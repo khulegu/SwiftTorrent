@@ -280,7 +280,7 @@ const fIcon = (part, px, small = px <= 32) => {
 const F_LISTS = {
   tile: ['Coloured tiles', 'One colour and one symbol for every kind. You find the video between twenty small files at once.']
 };
-const F_FILES = [['folder', 'Rick.and.Morty.S09', '1.3 GiB'], ['video', 'Rick.and.Morty.S09E06.1080p.mkv', '446.1 MiB'], ['subs', 'Rick.and.Morty.S09E06.en.srt', '62 KiB'], ['audio', 'Theme song.flac', '24.8 MiB'], ['image', 'Poster.jpg', '812 KiB'], ['text', 'Read me.nfo', '4 KiB'], ['zip', 'Extras.zip', '118.0 MiB'], ['disc', 'Bonus disc.iso', '702.4 MiB'], ['other', 'data.bin', '1.2 MiB']];
+const F_FILES = [['folder', 'Pioneer.One.S01', '1.3 GiB'], ['video', 'Pioneer.One.S01E06.1080p.mkv', '446.1 MiB'], ['subs', 'Pioneer.One.S01E06.en.srt', '62 KiB'], ['audio', 'Theme song.flac', '24.8 MiB'], ['image', 'Poster.jpg', '812 KiB'], ['text', 'Read me.nfo', '4 KiB'], ['zip', 'Extras.zip', '118.0 MiB'], ['disc', 'Bonus disc.iso', '702.4 MiB'], ['other', 'data.bin', '1.2 MiB']];
 const F_DESK = [['folder', 'Movies'], ['torrent', 'ubuntu-24.04.torrent'], ['part', 'Sintel.mkv.!qB'], ['mp4', 'Holiday.mp4'], ['pdf', 'Invoice.pdf'], ['zip', 'Photos.zip'], ['torrent', 'debian-12.5.torrent'], ['part', 'debian-12.5.iso.!qB']];
 const fDesk = (k, px) => k == 'torrent' || k == 'part' ? fIcon(k == 'part', px) : `<img src="files/finder-${k}.png" width="${px}" height="${px}" alt="">`;
 const fSeg = (key, all) => `<span class="seg">${all.map(([v, t]) => `<button class="${FI[key] === v ? 'on' : ''}" aria-pressed="${FI[key] === v}" onclick="fSet('${key}',${typeof v == 'string' ? `'${v}'` : v})">${t}</button>`).join('')}</span>`;

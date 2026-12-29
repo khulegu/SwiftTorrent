@@ -21,9 +21,9 @@ final class MockTorrentEngine: TorrentEngine {
         speedHistory = data.speedHistory
         stats = SessionStats(
           dhtNodes: 193,
-         downloadSpeed: 1_992_294,
-          downloadSession: 19_084_902,
-         uploadSpeed: 734_003, uploadSession: 91_750_400,
+         downloadSpeed: 12_058_624,
+          downloadSession: 3_770_981_285,
+         uploadSpeed: 2_831_769, uploadSession: 91_750_400,
          connection: .online
         )
     }
@@ -126,7 +126,7 @@ final class MockTorrentEngine: TorrentEngine {
         guard isFile || source.lowercased().hasPrefix("magnet:") else { return nil }
         let languages = "ara bul chi hrv cze dan dut eng est fin fre ger gre heb hun ice ind ita jpn kor lav lit may nob pol por rum rus spa swe tur vie".split(separator: " ")
         let names = source.contains("Season") ? (1...6).flatMap { ["Show.S01E0\($0).mkv", "Show.S01E0\($0).en.srt"] } + ["Show.nfo"]
-            : source.contains("Single") ? ["Single.iso"] : ["Film.2015.1080p.mp4"] + languages.map { "Subs/\($0).srt" } + ["Poster.jpg", "Read me.txt"]
+            : source.contains("Single") ? ["Single.iso"] : ["Spring.2019.2160p.mkv"] + languages.map { "Subs/\($0).srt" } + ["Poster.jpg", "Read me.txt"]
         let files = isFile ? names.enumerated().map { AddFile(path: "Sample/\($1)", size: Int64(1_900_000_000 / ($0 * 400 + 1))) } : []
         // A file named after a torrent in the list is that torrent, with two new trackers.
         let name = ((source as NSString).lastPathComponent as NSString).deletingPathExtension

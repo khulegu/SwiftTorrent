@@ -601,7 +601,7 @@ final class AppModel {
     private func textMatcher() -> (String) -> Bool {
         let text = searchText
         guard filtersWithRegex else {
-            // "rick and" also finds "Rick.and.Morty".
+            // "big buck" also finds "Big.Buck.Bunny".
             let words = text.contains(" ") ? Self.plain(text.trimmingCharacters(in: .whitespaces)) : nil
             return { name in
                 name.localizedCaseInsensitiveContains(text) || words.map { Self.plain(name).localizedCaseInsensitiveContains($0) } == true

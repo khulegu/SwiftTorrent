@@ -204,8 +204,8 @@ private struct RuleEditor: View {
 #Preview("Rules") { let model = AppModel(); RSSRulesSheet(store: model.rss).environment(model) }
 #Preview("Rule") {
     @Previewable @State var rule = {
-        var rule = RSSRule(name: "Rick and Morty")
-        rule.mustContain = "rick morty 1080p"
+        var rule = RSSRule(name: "Pioneer One")
+        rule.mustContain = "pioneer one 720p"
         rule.isSmart = true
         return rule
     }()

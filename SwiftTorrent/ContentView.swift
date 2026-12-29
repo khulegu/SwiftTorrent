@@ -38,7 +38,7 @@ struct ContentView: View {
     }
 }
 
-/// "Movies", and below it "19 torrents, 2 downloading", or "Searching for “rick”, 1 torrent". Apart, because the numbers change often.
+/// "Movies", and below it "19 torrents, 2 downloading", or "Searching for “sintel”, 1 torrent". Apart, because the numbers change often.
 private struct ListTitle: ViewModifier {
     @Environment(AppModel.self) private var model
 
