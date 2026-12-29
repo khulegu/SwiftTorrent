@@ -171,7 +171,9 @@ What changed for the people who use the app, newest first.
 - SwiftTorrent looks for new versions and installs them.
 - The About window shows the licenses of what the app is built with.
 
-## 1.1.0 (2026-12-22)
+## Before 0.0.1
+
+Never given out.
 
 - A Mac app in look and feel: toolbar, menus, settings, blue theme, compact tables.
 - Each sidebar section keeps its own filter, so you can see Stalled + Movies.
@@ -182,7 +184,4 @@ What changed for the people who use the app, newest first.
 - IP filter, proxy, speed schedule, share limits and most other settings of qBittorrent.
 - Control of other qBittorrent servers.
 - Import of torrents and settings from qBittorrent.
-
-## 1.0
-
-- The first version: downloads and seeds torrents with libtorrent.
+- The very first version: downloads and seeds torrents with libtorrent.

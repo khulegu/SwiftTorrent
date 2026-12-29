@@ -23,5 +23,6 @@ Vendor/
 dist/
 .deps-build/
 
-# Claude Code local overrides
+# Claude Code local overrides, and notes that are only for this Mac
+CLAUDE.md
 .claude/settings.local.json

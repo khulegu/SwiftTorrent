@@ -21,7 +21,8 @@ OLD="$(value MARKETING_VERSION)"
 BUILD="$(value CURRENT_PROJECT_VERSION)"
 [[ "$BUILD" =~ ^[0-9]+$ ]] || die "Debug and Release have different build numbers: $BUILD"
 [[ "$OLD" != *$'\n'* ]] || die "Debug and Release have different versions: $OLD"
-[[ "$NEW" != "$OLD" && "$(printf '%s\n%s\n' "$OLD" "$NEW" | sort -V | tail -1)" == "$NEW" ]] || die "$NEW isn't newer than $OLD."
+# The same number is fine as long as it was never tagged, as for the first version.
+[[ "$(printf '%s\n%s\n' "$OLD" "$NEW" | sort -V | tail -1)" == "$NEW" ]] || die "$NEW is older than $OLD."
 
 NOTES="$(awk '/^## /{on = ($0 == "## Unreleased"); next} on' CHANGELOG.md | sed '/^$/d')"
 [[ -n "$NOTES" ]] || die "Nothing is written under \"## Unreleased\" in CHANGELOG.md."

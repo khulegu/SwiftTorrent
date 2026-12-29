@@ -109,8 +109,8 @@ QuickLookExtension/               # Space on a .torrent file in Finder: its own 
 
 ## The web page
 
-`site/` is the app's web page: plain files that any web server can give out. It isn't online yet. It is made in the
-design document ("Web page"), and `tools/site.py` there writes this folder, so change it there and not here.
+`site/` is the app's web page: plain files that any web server can give out. It isn't online yet. A
+tool outside this repository writes this folder, so a change made here is lost the next time.
 
 ## Engine
 

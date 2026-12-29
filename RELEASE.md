@@ -68,8 +68,7 @@ repository: without it, installed copies can't be updated any more.
 
 ### 5. The public repository
 
-`khulegu/swifttorrent` holds only releases; the code stays in this private repository. The app looks
-at `releases/latest/download/appcast.xml` there (`SUFeedURL` in `Info.plist`).
+`khulegu/SwiftTorrent` holds the code and the releases. The app looks at `releases/latest/download/appcast.xml` there (`SUFeedURL` in `Info.plist`).
 
 ## Build a release
 
@@ -83,9 +82,10 @@ Outputs in `dist/`:
 - `upload/SwiftTorrent.dmg`: notarized and stapled
 - `upload/appcast.xml`: the list of versions, signed, with the notes from `CHANGELOG.md`
 
-Look at them, then put them on the public releases page (it asks first):
+Look at them, then push the version and put the files on the public releases page (it asks first):
 
 ```sh
+git push origin main v0.0.1
 scripts/publish-release.sh
 ```
 

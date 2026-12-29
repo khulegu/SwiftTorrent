@@ -1,7 +1,7 @@
 import AppKit
 
 enum AppFolders {
-    /// "1.1.0", as in the About window.
+    /// "0.0.1", as in the About window.
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
 
     /// Sample data must never mix with the real library.

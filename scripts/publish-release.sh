@@ -10,7 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
-REPO="khulegu/swifttorrent"   # public, and holds only releases: the code is somewhere else
+REPO="khulegu/SwiftTorrent"   # public
 UPLOAD="dist/upload"
 APP="dist/SwiftTorrent.app"
 
@@ -21,5 +21,5 @@ grep -q "download/v$VERSION/SwiftTorrent.dmg" "$UPLOAD/appcast.xml" || die "appc
 
 read -r -p "Publish SwiftTorrent $VERSION on github.com/$REPO, for everyone? Type the version: " answer
 [[ "$answer" == "$VERSION" ]] || die "Not published."
-gh release create "v$VERSION" --repo "$REPO" --title "SwiftTorrent $VERSION" --notes-file "$UPLOAD/SwiftTorrent.md" \
+gh release create "v$VERSION" --repo "$REPO" --verify-tag --title "SwiftTorrent $VERSION" --notes-file "$UPLOAD/SwiftTorrent.md" \
   "$UPLOAD/SwiftTorrent.dmg" "$UPLOAD/appcast.xml"

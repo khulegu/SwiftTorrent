@@ -2,8 +2,6 @@
 
 Deferred work, roughly in priority order. Nothing here is broken — it's not built yet.
 
-The first public release has its own list, in [CLAUDE.md](CLAUDE.md).
-
 ## Differences from qBittorrent 5.2
 
 - **Translations.** The app is in English only.
@@ -19,7 +17,7 @@ The first public release has its own list, in [CLAUDE.md](CLAUDE.md).
 ## Posters
 
 - Films were never tried with a real TMDB key, only with a wrong one.
-- No covers for music. MusicBrainz has them without a key; see Research, Posters in the design document.
+- No covers for music. MusicBrainz has them without a key.
 
 ## Preferences
 
