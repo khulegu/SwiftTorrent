@@ -4,6 +4,8 @@ What changed for the people who use the app, newest first.
 
 ## Unreleased
 
+## 0.0.1 (2026-12-30)
+
 The first version: a native Mac torrent app, modelled on qBittorrent but not made by the qBittorrent project.
 It needs a Mac with an Apple chip and macOS 14 or later.
 
