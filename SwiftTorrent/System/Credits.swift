@@ -8,6 +8,8 @@ struct Credit: Identifiable, Hashable {
     let kind: String
     let note: String
     var site: String?
+    /// An image in the assets, for a service that wants its logo shown.
+    var logo: String?
     fileprivate(set) var version = ""
     fileprivate(set) var license = ""
 
@@ -25,7 +27,7 @@ enum Credits {
 
     /// What the services ask to be said about them.
     static let data = [
-        Credit(name: "TMDB", kind: "Films", note: "Posters of films. This product uses the TMDB API but is not endorsed or certified by TMDB.", site: "www.themoviedb.org"),
+        Credit(name: "TMDB", kind: "Films", note: "Posters of films. This product uses the TMDB API but is not endorsed or certified by TMDB.", site: "www.themoviedb.org", logo: "TMDBLogo"),
         Credit(name: "TVmaze", kind: "CC BY-SA 4.0", note: "Posters of TV shows, licensed under CC BY-SA 4.0.", site: "www.tvmaze.com"),
         Credit(name: "Steam", kind: "Games", note: "Covers of games.", site: "store.steampowered.com"),
         Credit(name: "DB-IP", kind: "CC BY 4.0", note: "The countries of peers. IP Geolocation by DB-IP, licensed under CC BY 4.0.", site: "db-ip.com"),

@@ -54,6 +54,9 @@ private struct CreditPage: View {
                     }
                     Text(credit.note).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
+                if let logo = credit.logo {
+                    Image(logo).resizable().scaledToFit().frame(height: 18).accessibilityLabel("\(credit.name) logo")
+                }
                 if !credit.license.isEmpty {
                     Divider()
                     Text(verbatim: credit.license)
@@ -70,4 +73,8 @@ private struct CreditPage: View {
 
 #Preview {
     LicensesView().frame(width: 780, height: 480)
+}
+
+#Preview("TMDB") {
+    CreditPage(credit: Credits.data[0]).frame(width: 560, height: 200)
 }
