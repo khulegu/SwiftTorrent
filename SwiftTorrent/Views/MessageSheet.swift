@@ -74,7 +74,6 @@ struct WhenDoneSheet: View {
 
     private var sentence: String {
         switch action {
-        case .shutDown: "The Mac shuts down"
         case .sleep: "The Mac goes to sleep"
         case .quit, .nothing: "SwiftTorrent quits"
         }
@@ -84,5 +83,5 @@ struct WhenDoneSheet: View {
 #if DEBUG
 #Preview("Message") { MessageSheet(message: AppMessage(title: "This isn\u{2019}t a torrent file", item: "debian-12.5.0.torrent", text: "It is empty or damaged. Download it again and add it once more.")) {} }
 #Preview("Try again") { MessageSheet(message: AppMessage(title: "That didn\u{2019}t work on Home", text: "There is no connection to the server at the moment.", action: .init(label: "Try Again") {})) {} }
-#Preview("When done") { WhenDoneSheet(model: AppModel(), action: .shutDown) }
+#Preview("When done") { WhenDoneSheet(model: AppModel(), action: .sleep) }
 #endif

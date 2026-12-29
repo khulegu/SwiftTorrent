@@ -19,29 +19,25 @@ struct WatchedFolder: Codable, Identifiable, Hashable {
 
 /// What the Mac does when nothing is downloading any more.
 enum WhenDone: String, CaseIterable, Identifiable {
-    case nothing, quit, sleep, shutDown
+    case nothing, quit, sleep
     var id: String { rawValue }
     var label: String {
         switch self {
         case .nothing: "Do Nothing"
         case .quit: "Quit SwiftTorrent"
         case .sleep: "Sleep"
-        case .shutDown: "Shut Down"
         }
     }
 
     @MainActor
     func perform() {
-        // An open dialog, also the clock's own while it closes, keeps an app from quitting, and
-        // that would stop the shutdown too. Nobody is there to close it.
-        if self == .quit || self == .shutDown { NSApp.windows.forEach { $0.preventsApplicationTerminationWhenModal = false } }
+        // An open dialog, also the clock's own while it closes, keeps an app from quitting. Nobody
+        // is there to close it.
+        if self == .quit { NSApp.windows.forEach { $0.preventsApplicationTerminationWhenModal = false } }
         switch self {
         case .nothing: break
         case .quit: NSApp.terminate(nil)
         case .sleep: Automation.run("/usr/bin/pmset", ["sleepnow"])
-        case .shutDown:
-            // macOS asks once whether the app may control System Events.
-            Automation.run("/usr/bin/osascript", ["-e", "tell application \"System Events\" to shut down"])
         }
     }
 }

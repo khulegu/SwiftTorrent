@@ -12,7 +12,7 @@ Deferred work, roughly in priority order. Nothing here is broken — it's not bu
 - **Incomplete folder per category.** There is one for all torrents, and one per torrent.
 - Import from qBittorrent when it keeps its torrents in SQLite (`torrents.db`). The import
   sheet explains how to switch qBittorrent to files.
-- "When Downloads Finish" goes back to Do Nothing at every launch, on purpose.
+- "When Downloads Finish" goes back to Do Nothing at every launch, and it can't shut down the Mac, on purpose.
 
 ## Posters
 
@@ -27,7 +27,7 @@ Deferred work, roughly in priority order. Nothing here is broken — it's not bu
 ## Robustness
 
 - Never tried for real: email, dynamic DNS, a proxy, I2P, HTTPS for web access, the API key,
-  shutting down or sleeping when downloads finish, and the monthly country list download.
+  sleeping when downloads finish, and the monthly country list download.
 - The official search plugins were tried on 2026-12-29, next to qBittorrent's own code, with the same results. EZTV and
   TorLock block programs, Solid Torrents has moved, and TorrentProject answers with nothing: that is up to the sites.
 - Controlling a server was tested with qBittorrent 5.2.3, a copy of this app, and a stand-in for

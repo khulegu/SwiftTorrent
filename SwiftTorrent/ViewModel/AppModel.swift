@@ -254,7 +254,7 @@ final class AppModel {
             log(isSessionPaused ? "The session is paused." : "The session goes on.")
         }
     }
-    /// Not kept between launches: a Mac that shuts down should be a fresh decision each time.
+    /// Not kept between launches: a Mac that goes to sleep should be a fresh decision each time.
     var whenDone = WhenDone.nothing
     /// Seconds until `whenDone` happens; nil when nothing is about to.
     private(set) var whenDoneCountdown: Int?
