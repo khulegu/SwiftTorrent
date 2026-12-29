@@ -102,6 +102,13 @@ Overrides: `SKIP_DMG=1` (app only), `NOTARY_PROFILE=other`, `DEVID="Developer ID
 4. Zip, `notarytool submit --wait`, and `stapler staple` the app.
 5. Build a `.dmg`, sign, notarize and staple it too.
 6. Write and sign `appcast.xml`.
+7. Write `dist/swifttorrent.rb`, for Homebrew (`scripts/homebrew-cask.sh`).
+
+## Homebrew
+
+People install it with `brew install --cask khulegu/tap/swifttorrent`. The file for that is in the public repository
+`khulegu/homebrew-tap`, in `Casks/`. `publish-release.sh` puts the new one there after the release is out; without that
+repository it only says so. Homebrew's own list wants an app that many people know already, so it isn't there.
 
 ## Verifying a build
 

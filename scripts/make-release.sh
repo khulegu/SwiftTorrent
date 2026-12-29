@@ -179,6 +179,9 @@ printf '%s\n' "$NOTES" > "$UPDATE_DIR/SwiftTorrent.md"
   --download-url-prefix "$RELEASES/download/v$VERSION/" "$UPDATE_DIR"
 grep -q 'sparkle:edSignature=' "$UPDATE_DIR/appcast.xml" || die "The update isn't signed: is the update key in the keychain?"
 
+bold "Writing the Homebrew cask"
+scripts/homebrew-cask.sh
+
 bold "Done"
 echo "Stapled app:   $APP"
 echo "Notarized dmg: $DMG"

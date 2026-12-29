@@ -12,6 +12,17 @@ SwiftTorrent isn't made by the qBittorrent project.
 
 Remaining work is tracked in [BACKLOG.md](BACKLOG.md).
 
+## Install
+
+Download `SwiftTorrent.dmg` from the [latest release](https://github.com/khulegu/SwiftTorrent/releases/latest), or use
+[Homebrew](https://brew.sh):
+
+```sh
+brew install --cask khulegu/tap/swifttorrent
+```
+
+It needs a Mac with an Apple chip and macOS 14 or later, and updates itself.
+
 ## Moving from qBittorrent
 
 The first launch asks for it, and **File > Import from qBittorrent…** does it later: torrents with
