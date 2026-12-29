@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwiftTorrent</title><meta name="description" content="A torrent app made for the Mac. Coming soon."><link rel="icon" href="icon.webp">
-<script>const MODE = location.search.slice(1); if (MODE) document.documentElement.dataset.theme = MODE;   // ?light or ?dark, for the design document</script>
+<script>const MODE = (location.search.match(/light|dark/) || [''])[0]; if (MODE) document.documentElement.dataset.theme = MODE;   // ?light or ?dark, for the design document</script>
 <link rel="stylesheet" href="window.css"><link rel="stylesheet" href="page.css">
 <body>
 <header class="pg-top"><a class="pg-me" href="#"><img src="icon.webp" alt="" width="30" height="30">SwiftTorrent</a><nav><a href="#features">Features</a><a href="#open">Open source</a></nav></header>
@@ -26,8 +26,10 @@
 <section class="pg-wide"><div class="pg-text"><h2>In Finder</h2><p>Press Space on a torrent file to see what is in it, before you add it.</p></div><picture class="pg-desk"><source srcset="shots/look-phone.webp" media="(max-width:640px)" width="500" height="560"><img src="shots/look.webp" width="1180" height="700" alt="A Finder window with torrent files. Quick Look shows the files in one of them, with their sizes." loading="lazy"></picture></section>
 <section class="pg-part"><div class="pg-text"><h2>Bring everything from qBittorrent</h2><p>The first launch asks what should come along: your torrents with their progress, categories, tags, settings, RSS rules and search plugins. Your files stay where they are.</p></div><div class="pg-shot"><picture><source srcset="shots/setup-dark.webp" media="(prefers-color-scheme:dark)"><img src="shots/setup.webp" width="780" height="480" alt="The question in the welcome window: move from qBittorrent? Torrents, categories and tags, settings and search plugins are ticked." loading="lazy"></picture></div></section>
 <section class="pg-part pg-flip"><div class="pg-text"><h2>One window for all your computers</h2><p>Is qBittorrent running on a NAS, a Windows PC or a Linux computer? Add it once, then switch with ⌘K. SwiftTorrent shows its torrents as if they were on your Mac.</p></div><div class="pg-shot pg-corner"><picture><source srcset="shots/servers-dark.webp" media="(prefers-color-scheme:dark)"><img src="shots/servers.webp" width="650" height="520" alt="The menu at the top of the sidebar with This Mac, Home NAS, Office PC and Studio, each with its shortcut." loading="lazy"></picture></div></section>
-<section class="pg-also"><h2>And the small things</h2><ul>
-  <li><b>Undo</b> for ten seconds after you remove a torrent</li><li><b>Subtitles</b> by language, so you take only yours</li><li><b>Groups</b> in the list, as in Finder</li></ul></section>
+<section class="pg-also"><h2>And the small things</h2><div class="pg-cards">
+<article><div><s>Sintel was removed<b>Undo</b></s></div><h3>Undo</h3><p>For ten seconds after you remove a torrent.</p></article>
+<article><div><span class="col"><s><u>✓</u>English<b><em>29.7 KiB</em></b></s><s class="no"><u></u>German<b><em>31.0 KiB</em></b></s><s class="no"><u></u>Spanish<b><em>30.2 KiB</em></b></s></span></div><h3>Subtitles by language</h3><p>Take only the ones you read.</p></article>
+<article><div><span class="col"><s class="hd">▾ Movies<b><em>9</em></b></s><s>Sintel.2010<b><em>2.4 GiB</em></b></s><s class="hd">▸ Linux<b><em>4</em></b></s></span></div><h3>Groups</h3><p>By category, status or tracker, as in Finder.</p></article></div></section>
 <section class="pg-open" id="open"><div class="pg-text"><h2>Open source, built on libtorrent</h2><p>When the first version is out, everybody can read the code, change it and use it, under the MIT license. The app is written in SwiftUI. libtorrent moves the data: the same engine as in qBittorrent.</p><p>There is no account, no advertising and no tracking.</p></div></section>
 </main>
 <footer class="pg-end"><p>© 2026 Khulegu. SwiftTorrent isn’t made by the qBittorrent project.</p><p>Download and share only what you are allowed to.</p></footer>
