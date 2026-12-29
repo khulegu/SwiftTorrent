@@ -103,7 +103,8 @@ private struct SearchResults: View {
                 Spacer()
                 if !job.problems.isEmpty {
                     Image(systemName: "exclamationmark.triangle").foregroundStyle(QB.lock)
-                        .help(job.problems.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: "\n"))
+                        .help(job.problemLines.joined(separator: "\n"))
+                        .accessibilityLabel(job.problemLines.joined(separator: " "))
                 }
                 Text(rows.count == job.results.count ? "\(rows.count) results" : "\(rows.count) of \(job.results.count)").foregroundStyle(.secondary).monospacedDigit()
                 if job.state == .running { Button("Stop") { job.stop() } }
@@ -137,7 +138,12 @@ private struct SearchResults: View {
                 }
                 .labelStyle(.titleAndIcon)
             } primaryAction: { download($0) }
-            .overlay { if rows.isEmpty { Text(job.state == .running ? "Searching…" : "Nothing found").foregroundStyle(.secondary) } }
+            .overlay {
+                if rows.isEmpty {
+                    // With results that the filter hides, the sites aren't the reason.
+                    NoResults(isRunning: job.state == .running, problems: job.results.isEmpty ? job.problemLines : [])
+                }
+            }
         }
     }
 
@@ -155,6 +161,20 @@ private struct SearchResults: View {
             for result in chosen { if let url = await model.search.source(of: result) { sources.append(url) } }
             if !model.open(sources) { model.tell(AppMessage(title: "No torrent for it", text: "The site didn\u{2019}t give a torrent. Open its page to look for another one.")) }
         }
+    }
+}
+
+private struct NoResults: View {
+    let isRunning: Bool
+    let problems: [String]
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(isRunning ? "Searching…" : "Nothing found")
+            if !isRunning, !problems.isEmpty { Text(problems.joined(separator: "\n")).font(.callout).multilineTextAlignment(.center) }
+        }
+        .foregroundStyle(.secondary)
+        .padding()
     }
 }
 
@@ -181,7 +201,8 @@ private struct PluginsSheet: View {
             } else {
                 List(store.plugins, selection: $selection) { plugin in
                     HStack {
-                        TwoLines(name: plugin.name, detail: "\(URL(string: plugin.url)?.host() ?? plugin.url), version \(plugin.version)")
+                        TwoLines(name: plugin.name, detail: store.needsSetup(plugin.id) ? "Not used until you set up the Jackett program"
+                                 : "\(URL(string: plugin.url)?.host() ?? plugin.url), version \(plugin.version)")
                         Spacer()
                         Toggle(plugin.name, isOn: Binding(get: { plugin.isEnabled }, set: { store.setEnabled(plugin.id, $0) }))
                             .labelsHidden().toggleStyle(.switch).controlSize(.small)
@@ -263,6 +284,11 @@ private struct InstallPluginsSheet: View {
 }
 
 #if DEBUG
+#Preview("Nothing found") {
+    NoResults(isRunning: false, problems: ["Connection error: Forbidden", "Connection error: <none>", "JSONDecodeError: Expecting value"].enumerated().map {
+        SearchJob.sentence(for: $1, from: ["EZTV", "Solid Torrents", "torrents-csv"][$0])
+    }).frame(width: 520, height: 200)
+}
 #Preview("Plugins") { PluginsSheet(store: AppModel().search) }
 #Preview("Install") { InstallPluginsSheet(sources: ["eztv.py", "limetorrents.py"].map { URL(fileURLWithPath: "/" + $0) }) { _ in } }
 #endif

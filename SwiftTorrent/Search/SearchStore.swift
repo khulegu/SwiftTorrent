@@ -36,8 +36,9 @@ final class SearchJob: Identifiable {
     let category: String
     private(set) var results: [SearchResult] = []
     private(set) var state = State.running
-    /// What went wrong, by plugin.
+    /// What went wrong, as a whole sentence, by plugin.
     private(set) var problems: [String: String] = [:]
+    var problemLines: [String] { problems.sorted { $0.key < $1.key }.map(\.value) }
     @ObservationIgnored private var running: [String: Process] = [:]
 
     init(id: Int, words: String, category: String) {
@@ -49,11 +50,14 @@ final class SearchJob: Identifiable {
     fileprivate func start(_ plugins: [SearchPlugin], store: SearchStore) {
         for plugin in plugins {
             let process = store.process(["search", store.file(plugin.id).path, category, words])
-            guard let process else { problems[plugin.name] = "Python isn\u{2019}t installed."; continue }
+            guard let process else { 
+                problems[plugin.name] = SearchStore.python == nil ? "\(plugin.name) needs Python 3." : "\(plugin.name) can\u{2019}t search through a SOCKS4 proxy."
+                continue
+            }
             let output = Pipe(), errors = Pipe()
             process.standardOutput = output
             process.standardError = errors
-            do { try process.run() } catch { problems[plugin.name] = error.localizedDescription; continue }
+            do { try process.run() } catch { problems[plugin.name] = "\(plugin.name) didn\u{2019}t start. \(error.localizedDescription)"; continue }
             running[plugin.id] = process
             Task {
                 do {
@@ -61,12 +65,24 @@ final class SearchJob: Identifiable {
                 } catch {}
                 let text = await Task.detached { String(decoding: errors.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) }.value
                 process.waitUntilExit()
-                if state == .running, let last = text.split(whereSeparator: \.isNewline).last { problems[plugin.name] = String(last) }
+                if state == .running, let last = text.split(whereSeparator: \.isNewline).last {
+                    problems[plugin.name] = Self.sentence(for: String(last), from: plugin.name)
+                    store.log("Search with \(plugin.name): \(last)", .warning)
+                }
                 running[plugin.id] = nil
                 if running.isEmpty, state == .running { state = .finished }
             }
         }
         if running.isEmpty { state = .finished }
+    }
+
+    /// The last line a plugin wrote, in words that say what it means. The line itself goes to the log.
+    nonisolated static func sentence(for line: String, from name: String) -> String {
+        func has(_ words: String...) -> Bool { words.contains { line.localizedCaseInsensitiveContains($0) } }
+        if has("Forbidden", "Unauthorized") { return "\(name) blocks apps like this one." }
+        if has("Too Many Requests", "Service Unavailable") { return "\(name) is too busy right now." }
+        if has("Connection error", "URLError", "HTTPError", "timed out", "TimeoutError", "ConnectionResetError", "RemoteDisconnected") { return "\(name) didn\u{2019}t answer." }
+        return "\(name) gave an answer that its plugin can\u{2019}t read."
     }
 
     func stop() {
@@ -194,6 +210,13 @@ final class SearchStore {
         plugins.removeAll { $0.id == id }
     }
 
+    /// Jackett is a program of its own. Without its key every search gets a row that says so, instead of a torrent.
+    func needsSetup(_ id: String) -> Bool {
+        guard id == "jackett" else { return false }
+        let text = (try? String(contentsOf: folder.appendingPathComponent("jackett.json"), encoding: .utf8)) ?? ""
+        return text.isEmpty || text.contains("YOUR_API_KEY_HERE")
+    }
+
     func isInstalled(_ file: URL) -> Bool { FileManager.default.fileExists(atPath: self.file(file.deletingPathExtension().lastPathComponent).path) }
 
     /// Takes over the plugins of the original qBittorrent. Without Python they wait until there is one.
@@ -222,7 +245,7 @@ final class SearchStore {
                     data = try Data(contentsOf: source)
                 } else {
                     let (body, response) = try await ProxyConfiguration.session(for: \.forGeneral).data(from: source)
-                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.fileDoesNotExist) }
+                    guard (response as? HTTPURLResponse)?.statusCode == 200 else { problems.append("\(name) wasn\u{2019}t found at that address."); continue }
                     data = body
                 }
                 let id = String(name.dropLast(3))
@@ -270,9 +293,12 @@ final class SearchStore {
     @discardableResult
     func search(_ words: String, category: String, plugins chosen: Set<String>? = nil) -> SearchJob? {
         let words = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        let used = plugins.filter { plugin in
+        var used = plugins.filter { plugin in
             (chosen?.contains(plugin.id) ?? plugin.isEnabled) && (category == "all" || plugin.categories.contains(category))
         }
+        // Alone it still runs: its row then says how to set it up.
+        let ready = used.filter { !needsSetup($0.id) }
+        if !ready.isEmpty { used = ready }
         guard !words.isEmpty, !used.isEmpty else { return nil }
         let job = SearchJob(id: nextJob, words: words, category: category)
         nextJob += 1
