@@ -145,6 +145,10 @@ enum MockData {
         [
             other("0ad-0.27.0-macos-aarch64.dmg", .downloading, 1_610_612_736, 0.72, days: 0.1, category: "Games", down: 3_040_870, up: 209_920, eta: 148),
             other("Sintel.2010.Remastered.2160p.UHD.BluRay.x265.10bit.HDR-ORCA", .uploading, 2_576_980_378, 1, days: 5, category: "Movies", up: 1_468_006),
+            other("Spring.2019.2160p.WEB-DL.DDP5.1.HDR.x265.10bit-BLENDER", .downloading, 1_932_735_283, 0.83, days: 0.2, category: "Movies", down: 2_202_009, up: 157_286, eta: 149),
+            other("Night.of.the.Living.Dead.1968.1080p.BluRay.FLAC1.0.x264-VODO", .stalledUploading, 9_019_431_321, 1, days: 9, category: "Movies"),
+            other("Big Buck Bunny (2008) [2160p] [60fps] [BluRay] [x265] [10bit]", .uploading, 1_073_741_824, 1, days: 14, category: "Movies", up: 943_718),
+            other("Charade.1963.Criterion.1080p.BluRay.DTS.x264-VODO", .queuedDownload, 8_160_437_862, 0, days: 2, category: "Movies"),
             other("Cosmos.Laundromat.2015.1080p.BluRay.x264", .stalledDownloading, 2_362_232_012, 0.09, days: 1, category: "Movies"),
             other("blender-4.3-benchmark-scenes", .queuedDownload, 15_891_378_995, 0, days: 3, category: "Software"),
             other("Agent 327, Operation Barbershop", .downloadingMetadata, 0, 0, days: 0, category: "Movies"),
