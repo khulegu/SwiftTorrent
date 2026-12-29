@@ -4,7 +4,9 @@ import SwiftUI
 enum ListStyle: String, CaseIterable, Identifiable {
     case list, posters
     static let key = "torrentListStyle"
-    static var current: Self { Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .list }
+    /// The posters are an experiment: without it there is only the list.
+    @MainActor static var current: Self { (Self(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .list).shown }
+    @MainActor var shown: Self { PosterStore.shared.isOn ? self : .list }
     var id: Self { self }
     var label: String { self == .list ? "List" : "Posters" }
     var symbol: String { self == .list ? "list.bullet" : "square.grid.2x2" }

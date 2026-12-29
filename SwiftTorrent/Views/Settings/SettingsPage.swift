@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The pages of the settings window, in the order of its sidebar.
 enum SettingsPage: String, CaseIterable, Identifiable {
-    case app, general, servers, interface, downloads, categories, automation, rss, connection, speed, bitTorrent, web, advanced
+    case app, general, servers, interface, downloads, categories, automation, rss, connection, speed, bitTorrent, web, experimental, advanced
 
     var id: Self { self }
 
@@ -11,7 +11,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         [.general, .interface, .servers],
         [.downloads, .categories, .automation, .rss],
         [.connection, .speed, .bitTorrent, .web],
-        [.advanced]
+        [.experimental, .advanced]
     ]
 
     var title: String {
@@ -28,6 +28,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .speed: "Speed"
         case .bitTorrent: "BitTorrent"
         case .web: "Web Access"
+        case .experimental: "Experimental"
         case .advanced: "Advanced"
         }
     }
@@ -46,6 +47,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .speed: "gauge.with.dots.needle.67percent"
         case .bitTorrent: "point.3.connected.trianglepath.dotted"
         case .web: "globe"
+        case .experimental: "flask.fill"
         case .advanced: "slider.horizontal.3"
         }
     }
@@ -64,6 +66,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .speed: Color(hex: 0xE5484D)
         case .bitTorrent: Color(hex: 0x12909E)
         case .web: Color(hex: 0x2F6FE4)
+        case .experimental: Color(hex: 0x8A6A3F)
         case .advanced: Color(hex: 0x5C6470)
         }
     }
@@ -88,7 +91,6 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .interface: [
             ("Appearance", ["Appearance"]),
             ("Transfer List", ["Table", "Status icons", "Animate the icons for metadata, checking and moving", "Use alternating row colors", "Color the status by torrent state"]),
-            ("Posters", ["Show posters and covers"]),
             ("Sidebar", ["Show Search", "Show RSS"]),
             ("Menu Bar", ["Show in the menu bar"]),
             ("Dock", ["Show speeds on the Dock icon"])
@@ -141,6 +143,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             ("Dynamic DNS", ["Keep a name pointed at this Mac"]),
             ("Built-in Tracker", ["Run a tracker on this Mac"])
         ]
+        case .experimental: [("Posters", ["Show posters and covers"])]
         case .advanced:
             [("Files and Tools", ["Check files again when a download finishes", "Show the countries of peers", "Python for search", "Keep a log file", "Cookies…"])]
                 + AdvancedSetting.groups.map { ($0.title, $0.settings.map(\.label)) }

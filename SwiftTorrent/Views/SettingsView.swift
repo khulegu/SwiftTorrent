@@ -51,6 +51,7 @@ private struct SettingsPageView: View {
         case .speed: SpeedSettingsView()
         case .bitTorrent: BitTorrentSettingsView()
         case .web: WebSettingsView()
+        case .experimental: ExperimentalSettingsView()
         case .advanced: AdvancedSettingsView()
         }
     }

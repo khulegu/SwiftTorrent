@@ -134,7 +134,7 @@ closed them. Requests from web access and share limits act at once, and delete f
 
 ## Posters
 
-Off until someone turns them on. `TitleGuess` reads a title and a year from a torrent's name;
+Off until someone turns them on in Settings > Experimental; without them there is only the list. `TitleGuess` reads a title and a year from a torrent's name;
 `PosterStore` asks one service about each title, once, and keeps the pictures in
 `~/Library/Application Support/SwiftTorrent/Posters/`. Only the title and the year are sent, and
 never those of a private torrent, or of one whose server doesn't say if it is private. TMDB wants a

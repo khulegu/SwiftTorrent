@@ -33,7 +33,6 @@ struct InterfaceSettingsView: View {
                 Toggle("Color the status by torrent state", isOn: $colorByState)
                     .disabled(tableLook == .minimal)   // it has no Status column
             }
-            PosterSettingsSection()
             SettingsSection("Sidebar") {
                 Toggle("Show Search", isOn: $showSearchTab)
                 Toggle("Show RSS", isOn: $rssEnabled)

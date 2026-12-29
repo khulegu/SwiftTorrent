@@ -93,7 +93,7 @@ private struct TorrentListPane: View {
 
     var body: some View {
         ZStack {
-            switch style {
+            switch style.shown {
             // A new view for each look: one that gets other columns later forgets how wide they were.
             case .list: TorrentTableView(look: tableLook).id(tableLook)
             case .posters: PosterWall()

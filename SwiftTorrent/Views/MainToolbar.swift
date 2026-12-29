@@ -38,13 +38,15 @@ struct MainToolbar: CustomizableToolbarContent {
                 .disabled(selection.isEmpty || model.isRemote)
         }
         .defaultCustomization(.hidden)
-        ToolbarItem(id: "style") {
-            Picker("View", selection: $style) {
-                ForEach(ListStyle.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+        if PosterStore.shared.isOn {
+            ToolbarItem(id: "style") {
+                Picker("View", selection: $style) {
+                    ForEach(ListStyle.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .help("Show the torrents as a list or as posters")
+                .disabled(model.sidebar.page != nil)
             }
-            .pickerStyle(.segmented)
-            .help("Show the torrents as a list or as posters")
-            .disabled(model.sidebar.page != nil)
         }
     }
 }

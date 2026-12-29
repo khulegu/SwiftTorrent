@@ -47,13 +47,15 @@ struct AppCommands: Commands {
         ToolbarCommands()
 
         CommandGroup(before: .sidebar) {
-            Picker("View", selection: $style) {
-                ForEach(ListStyle.allCases) { Label("as \($0.label)", systemImage: $0.symbol).tag($0) }
+            if PosterStore.shared.isOn {
+                Picker("View", selection: $style) {
+                    ForEach(ListStyle.allCases) { Label("as \($0.label)", systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                Divider()
             }
-            .pickerStyle(.inline)
-            .labelsHidden()
-            Divider()
-            GroupChoices(model: model, isMenuBar: true).disabled(style == .posters)
+            GroupChoices(model: model, isMenuBar: true).disabled(style.shown == .posters)
             Divider()
             Toggle("Show Details", isOn: $model.showsDetails)
                 .keyboardShortcut("i", modifiers: [.command, .option])

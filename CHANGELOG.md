@@ -25,6 +25,7 @@ It needs a Mac with an Apple chip and macOS 14 or later.
 
 **More**
 - Search with qBittorrent's search plugins (needs Python 3), and RSS feeds with rules.
-- Posters for films, TV shows and games. They are off until you turn them on; films need a free key from TMDB.
+- An experiment: posters for films, TV shows and games. Turn them on in Settings > Experimental. Films need a free key
+  from TMDB.
 - Web access, watched folders, and a program or an email when a download finishes.
 - The app looks for new versions once a day. Settings > App can turn that off.
